@@ -5,9 +5,9 @@
 ## 0. Compliance Status Snapshot (Nothing marked `VERIFIED-IN-BROWSER` yet)
 | Area | Level | Notes / Missing Items |
 |---|---|---|
-| Costing engine (`BigInt` `Dec`) + Golden E2E | `VERIFIED-LIVE-PG` | `golden_e2e.test.ts` passed live (Dash A `2533.33`, Dash B `2773.33`, `B-A=240.00`). |
+| Costing engine (`BigInt` `Dec`) + Golden E2E | `TESTED-OFFLINE` | `golden_e2e.test.ts` = **NEVER EXECUTED** on current `role_id` fix (unit/property tests pass offline). |
 | Tenant isolation (`costforge_app` + `FORCE RLS` + grants) | `VERIFIED-LIVE-PG` | `integration_rls.test.ts` sweep & grants test passed live. |
-| Route registry + RBAC (`401`/`403`/`400`/`2xx`) | `VERIFIED-LIVE-PG` | `registry_generated.test.ts` + `all_routes_registered.test.ts` pass. |
+| Route registry + RBAC (`401`/`403`/`400`/`2xx`) | `VERIFIED-LIVE-PG` | `registry_generated.test.ts` + `all_routes_registered.test.ts` pass. Dashboards A/B = **RBAC verified only**. |
 | CSV Imports (size/row limits, fingerprint, void, redaction) | `TESTED-OFFLINE` | Step 1 adds `OVERLAPPING_RUN`, `EXCEEDS_SHIFT_CAPACITY`, `DOWNTIME_EXCEEDS_SHIFT`, and `POST /:batch_id/correct`. |
 | `.xlsx` parser + zip-bomb guards | `BUILT` (rejected `400`) | Step 2 pending (`exceljs` / `read-excel-file`, needs npm network). |
 | Dashboards A/B + cost waterfall + 4 drill-downs | `BUILT` | Step 3 adds Part/Customer/Shift views, full filters, period comparison, run drawer, exact waterfall bars. |

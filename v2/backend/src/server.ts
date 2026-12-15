@@ -26,11 +26,13 @@ import { closePools, platformPool, withPlatformTransaction, withTenantTransactio
 import { checkRefreshOrigin } from "./http/csrf.ts";
 import { generateOpenApiSpec, registerRoute } from "./http/registry.ts";
 import { registerAdvisorRoutes } from "./routes/advisor.ts";
+import { registerAnalyticsP2Routes } from "./routes/analytics_p2.ts";
 import { buildFullDashboard, registerCostingRoutes } from "./routes/costing.ts";
 import { registerExportAndPilotRoutes } from "./routes/exports_pilot.ts";
 import { registerImportRoutes } from "./routes/imports.ts";
 import { registerMasterSliceRoutes } from "./routes/masters.ts";
 import { registerMasterExtendedRoutes } from "./routes/masters_extended.ts";
+import { registerP1AdditionRoutes } from "./routes/p1_additions.ts";
 
 export const app = express();
 const REFRESH_COOKIE = "costforge_refresh";
@@ -763,6 +765,10 @@ registerAdvisorRoutes(app);
 
 // ── Vertical Slice 5: Report exports (CSV) & pilot reconciliation ─────────
 registerExportAndPilotRoutes(app);
+
+// ── P1 & P2 Additions: Reasons, manual entries, completeness, analytics ───
+registerP1AdditionRoutes(app);
+registerAnalyticsP2Routes(app);
 
 // ── Global Error Handler ──────────────────────────────────────────────────
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

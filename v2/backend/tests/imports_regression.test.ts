@@ -1,13 +1,5 @@
 /**
- * Live PostgreSQL regression tests for Step 1 import guards:
- *   1. Back-to-back runs (end == start is NOT an overlap)
- *   2. Overlapping runs within one CSV file (OVERLAPPING_RUN)
- *   3. Overlap with already-committed batch (OVERLAPPING_RUN)
- *   4. Overnight run (22:00-02:00 on Shift C)
- *   5. Capacity exactly at limit vs 1 minute over (EXCEEDS_SHIFT_CAPACITY)
- *   6. Voided batch frees its interval for clean re-upload
- *   7. CSV with null bytes rejected (400 INVALID_FILE_SIGNATURE)
- *   8. /correct leaves OLD batch active if replacement fails validation
+ * Step 1 — Live PostgreSQL regression tests for import guards (using live_fixtures).
  */
 
 import assert from "node:assert/strict";
@@ -16,8 +8,8 @@ import http from "node:http";
 import { after, before, describe, it } from "node:test";
 
 import { Pool } from "pg";
-import { hashPassword } from "../src/auth/security.ts";
 import { app } from "../src/server.ts";
+import { cleanupTestTenant, createTestTenant, createTestUser, loginTestUser } from "./helpers/live_fixtures.ts";
 
 const ENABLED = process.env.RUN_PG_TESTS === "1";
 const HDR =
@@ -27,43 +19,15 @@ describe("Step 1 — Live PostgreSQL Import Guard Regression Tests", { skip: !EN
   let server: http.Server;
   let baseUrl = "";
   let adminPool: Pool;
-  const companyId = crypto.randomUUID();
-  const email = `impreg-${companyId.slice(0, 8)}@test.local`;
-  const password = "ImpRegPassword!1";
+  let companyId = "";
   let token = "";
 
   before(async () => {
     adminPool = new Pool({ connectionString: process.env.PLATFORM_DATABASE_URL });
-    const pwHash = await hashPassword(password);
-    await adminPool.query(
-      "INSERT INTO companies (id, code, legal_name) VALUES ($1,$2,'Import Reg Tenant')",
-      [companyId, `IRG-${companyId.slice(0, 6)}`],
-    );
-    await adminPool.query(
-      `INSERT INTO company_settings (
-         company_id, price_tax_treatment, default_price_uom, productive_time_mode,
-         quality_cost_treatment, rework_treatment, downtime_allocation_method,
-         other_downtime_policy, unallocated_downtime_policy, rounding_mode,
-         currency_decimal_places, unit_cost_decimal_places, qty_reconciliation_mode,
-         import_commit_mode, backdated_recalc_mode, include_material_cost,
-         include_tooling_cost, external_llm_enabled, alert_thresholds_json,
-         pilot_validators_json, confirmation_status_json
-       ) VALUES (
-         $1, 'exclusive_of_gst', 'pcs', 'require_verified_else_estimated',
-         'accepted_only_no_scrap_credit', 'exclude_from_accepted', 'proportional_productive_minutes',
-         'track_separately_exclude_from_allocation', 'show_separately_as_unallocated_loss', 'ROUND_HALF_UP',
-         2, 2, 'strict_error',
-         'partial_valid_only', 'mark_stale_and_prompt', false,
-         false, false, '{}'::jsonb,
-         '{}'::jsonb, '{}'::jsonb
-       )`,
-      [companyId],
-    );
-    await adminPool.query(
-      `INSERT INTO users (id, company_id, email, name, password_hash, role_id, is_active)
-       VALUES (gen_random_uuid(), $1, $2, 'Reg Admin', $3, (SELECT id FROM roles WHERE code = 'company_admin' LIMIT 1), true)`,
-      [companyId, email, pwHash],
-    );
+    const tenant = await createTestTenant(adminPool, "ImpReg");
+    companyId = tenant.companyId;
+    const admin = await createTestUser(adminPool, companyId, "company_admin");
+
     const wc = crypto.randomUUID();
     const m1 = crypto.randomUUID();
     const cust = crypto.randomUUID();
@@ -91,30 +55,12 @@ describe("Step 1 — Live PostgreSQL Import Guard Regression Tests", { skip: !EN
     const addr = server.address();
     if (!addr || typeof addr === "string") throw new Error("Failed to bind");
     baseUrl = `http://127.0.0.1:${addr.port}`;
-    const res = await fetch(`${baseUrl}/api/v1/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    assert.equal(res.status, 200);
-    token = ((await res.json()) as { access_token: string }).access_token;
+    token = await loginTestUser(baseUrl, admin);
   });
 
   after(async () => {
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
-    await adminPool.query("DELETE FROM production_entries WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM downtime_entries WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM import_row_errors WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM import_batches WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM routing_operations WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM parts WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM customers WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM machines WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM shifts WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM work_centres WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM users WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM company_settings WHERE company_id = $1", [companyId]);
-    await adminPool.query("DELETE FROM companies WHERE id = $1", [companyId]);
+    if (companyId) await cleanupTestTenant(adminPool, companyId);
     await adminPool.end();
   });
 
