@@ -42,6 +42,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/masters/parts", label: "Parts & Routings", icon: Package },
   { to: "/masters/customers", label: "Customers & Prices", icon: Users, adminOnly: true },
   { to: "/production/import", label: "Shift Imports", icon: FileSpreadsheet },
+  { to: "/administration/users", label: "Team & Roles", icon: Users, adminOnly: true },
   { to: "/administration/audit", label: "Audit Trail", icon: ShieldCheck, adminOnly: true },
   { to: "/settings/company", label: "Company Settings", icon: Settings, adminOnly: true },
 ];
@@ -122,9 +123,7 @@ export function AppLayout() {
           >
             <Menu className="h-5 w-5" />
           </button>
-          <div className="hidden text-xs font-medium text-amber-700 dark:text-amber-300 sm:block">
-            Illustrative demo values are labelled clearly until pilot data is reconciled.
-          </div>
+          <div className="hidden sm:block" />
           <div className="flex items-center gap-2">
             <button
               type="button"

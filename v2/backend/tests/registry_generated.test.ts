@@ -1,9 +1,10 @@
 /**
- * Item 4 — Registry-driven generated HTTP tests across EVERY registered route.
+ * Registry-driven generated HTTP matrix tests across EVERY registered route.
  * Automatically checks:
  *   1. Unauthenticated request -> 401 on every non-public route.
  *   2. Forbidden role (production_user) -> 403 on every admin-only route.
- *   3. Malformed UUID :id param -> 400 Zod validation rejection.
+ *   3. Invalid UUID path param -> 400 Zod validation rejection on every :id / :batch_id route.
+ *   4. Allowed role (company_admin) -> 2xx on every list/read GET route.
  */
 
 import assert from "node:assert/strict";
@@ -15,10 +16,11 @@ import { app } from "../src/server.ts";
 
 const ENABLED = process.env.RUN_PG_TESTS === "1";
 
-describe("Item 4 — Registry-Driven Generated Auth, RBAC & Param Tests", { skip: !ENABLED }, () => {
+describe("Item 4 — Registry-Driven Generated Auth, RBAC, Validation & 2xx Matrix", { skip: !ENABLED }, () => {
   let server: http.Server;
   let baseUrl = "";
   let prodToken = "";
+  let adminToken = "";
 
   before(async () => {
     await new Promise<void>((resolve) => {
@@ -35,6 +37,14 @@ describe("Item 4 — Registry-Driven Generated Auth, RBAC & Param Tests", { skip
     });
     assert.equal(prodRes.status, 200);
     prodToken = ((await prodRes.json()) as { access_token: string }).access_token;
+
+    const adminRes = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "admin@samarth.demo", password: "ChangeMe!123" }),
+    });
+    assert.equal(adminRes.status, 200);
+    adminToken = ((await adminRes.json()) as { access_token: string }).access_token;
   });
 
   after(async () => {
@@ -42,13 +52,14 @@ describe("Item 4 — Registry-Driven Generated Auth, RBAC & Param Tests", { skip
   });
 
   const sampleUuid = "00000000-0000-4000-8000-000000000001";
+  const fillParams = (p: string, uuid = sampleUuid) =>
+    p.replace(":id", uuid).replace(":batch_id", uuid).replace(":import_type", "production");
 
   it("checks every registered non-public route returns 401 when unauthenticated", async () => {
     const routes = getRegisteredRoutes().filter((r) => r.roles !== "public");
-    assert.ok(routes.length >= 15, `Expected >= 15 protected routes, got ${routes.length}`);
+    assert.ok(routes.length >= 25, `Expected >= 25 protected routes, got ${routes.length}`);
     for (const r of routes) {
-      const urlPath = r.path.replace(":id", sampleUuid);
-      const res = await fetch(`${baseUrl}${urlPath}`, { method: r.method.toUpperCase() });
+      const res = await fetch(`${baseUrl}${fillParams(r.path)}`, { method: r.method.toUpperCase() });
       assert.equal(res.status, 401, `Expected 401 unauthenticated for ${r.method.toUpperCase()} ${r.path}`);
     }
   });
@@ -57,14 +68,47 @@ describe("Item 4 — Registry-Driven Generated Auth, RBAC & Param Tests", { skip
     const adminRoutes = getRegisteredRoutes().filter(
       (r) => Array.isArray(r.roles) && !r.roles.includes("production_user"),
     );
-    assert.ok(adminRoutes.length >= 10, `Expected >= 10 admin-only routes, got ${adminRoutes.length}`);
+    assert.ok(adminRoutes.length >= 20, `Expected >= 20 admin-only routes, got ${adminRoutes.length}`);
     for (const r of adminRoutes) {
-      const urlPath = r.path.replace(":id", sampleUuid);
-      const res = await fetch(`${baseUrl}${urlPath}`, {
+      const res = await fetch(`${baseUrl}${fillParams(r.path)}`, {
         method: r.method.toUpperCase(),
         headers: { Authorization: `Bearer ${prodToken}` },
       });
       assert.equal(res.status, 403, `Expected 403 for production_user on ${r.method.toUpperCase()} ${r.path}`);
+    }
+  });
+
+  it("checks every parameterized :id/:batch_id route rejects malformed UUID with 400", async () => {
+    const paramRoutes = getRegisteredRoutes().filter(
+      (r) => r.path.includes(":id") || r.path.includes(":batch_id"),
+    );
+    assert.ok(paramRoutes.length >= 8, `Expected >= 8 UUID-param routes, got ${paramRoutes.length}`);
+    for (const r of paramRoutes) {
+      const res = await fetch(`${baseUrl}${fillParams(r.path, "not-a-uuid")}`, {
+        method: r.method.toUpperCase(),
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      assert.equal(res.status, 400, `Expected 400 bad UUID for ${r.method.toUpperCase()} ${r.path}`);
+    }
+  });
+
+  it("checks every non-parameterized GET route returns 2xx for allowed company_admin", async () => {
+    const getRoutes = getRegisteredRoutes().filter(
+      (r) =>
+        r.method === "get" &&
+        !r.path.includes(":") &&
+        (r.roles === "public" || r.roles.includes("company_admin")),
+    );
+    assert.ok(getRoutes.length >= 10, `Expected >= 10 GET routes, got ${getRoutes.length}`);
+    for (const r of getRoutes) {
+      const res = await fetch(`${baseUrl}${r.path}`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      assert.ok(
+        res.status >= 200 && res.status < 300,
+        `Expected 2xx for company_admin on GET ${r.path}, got ${res.status}`,
+      );
     }
   });
 });

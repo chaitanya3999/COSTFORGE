@@ -70,12 +70,12 @@ jobs:
       - name: Run plain unit, property, conformance & registry tests
         run: node --test --test-reporter=tap tests/costing.test.ts tests/advisor_and_imports.test.ts tests/production_gates.test.ts tests/registry_and_csrf.test.ts tests/all_routes_registered.test.ts tests/migration_checksum.test.ts
 
-      - name: Run live PostgreSQL integration tests (TAP summary gate: skipped==0, pass==13)
+      - name: Run live PostgreSQL integration tests (TAP summary gate: skipped==0, pass==16)
         env:
           RUN_PG_TESTS: "1"
         run: |
           set -o pipefail
-          TAP="$(node --test --test-reporter=tap tests/integration_rls.test.ts tests/http_slice1.test.ts tests/registry_generated.test.ts)"
+          TAP="$(node --test --test-reporter=tap tests/integration_rls.test.ts tests/http_slice1.test.ts tests/registry_generated.test.ts tests/golden_e2e.test.ts)"
           echo "$TAP"
           SKIPPED="$(echo "$TAP" | awk '/^# skipped /{print $3}' | tail -n 1)"
           PASSED="$(echo "$TAP" | awk '/^# pass /{print $3}' | tail -n 1)"
@@ -84,10 +84,30 @@ jobs:
             echo "ERROR: live PostgreSQL tests had skipped=${SKIPPED:-missing}"
             exit 1
           fi
-          if [ "${PASSED:-0}" -ne 13 ]; then
-            echo "ERROR: expected exactly 13 live PostgreSQL tests to pass, got ${PASSED:-0}"
+          if [ "${PASSED:-0}" -ne 16 ]; then
+            echo "ERROR: expected exactly 16 live PostgreSQL tests to pass, got ${PASSED:-0}"
             exit 1
           fi
 
       - name: Dependency audit (fail at high severity)
         run: npm audit --audit-level=high
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v2/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: v2/frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run Vitest component tests
+        run: npx vitest run
+      - name: TypeScript check and Vite production build
+        run: npm run build

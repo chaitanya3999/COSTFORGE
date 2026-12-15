@@ -462,3 +462,123 @@ ok 3 - Item 4 — Registry-Driven Generated Auth, RBAC & Param Tests  [2/2]
 # todo 0
 # duration_ms 10748.436875
 ```
+
+---
+
+### Slice 2 (Imports) + Slice 3 (Costing & Full Dashboards) Live Run (2026-12-15)
+
+- Added `v2/backend/src/routes/imports.ts` (template download, preview, commit, void, history — zero financial fields exposed).
+- Added `v2/backend/src/routes/costing.ts` (`POST /costing/recalculate`, `GET /costing/runs/:id`, `GET /analytics/machines`, and `buildFullDashboard()` wired to `/dashboards/a` and `/dashboards/b`).
+- Fixed `parts.part_code` → `parts.code AS part_code` caught by live PostgreSQL test run.
+- Verified:
+  - `npx tsc --noEmit` → **0 errors**
+  - Plain offline suite → **`27 / 27 PASS, # skipped 0`**
+  - Live PostgreSQL suite (`RUN_PG_TESTS=1`) → **`13 / 13 PASS, # skipped 0`** (`36` protected routes verified `401`, `25` admin-only routes verified `403` for `production_user`).
+
+---
+
+### Frontend Contract Audit, Vitest Suite & Honest Pre-Gate Status (2026-12-15)
+
+#### 1. Endpoint Contract Table (`v2/frontend` → `v2/backend`)
+| Frontend Call (Method + Path) | Frontend File | Backend Handler (`file:line`) | Status |
+|---|---|---|---|
+| `POST /api/v1/auth/login` | `masterService.ts` | `v2/backend/src/server.ts:162` | **EXISTS** |
+| `POST /api/v1/auth/refresh` | `masterService.ts` / `apiClient.ts` | `v2/backend/src/server.ts:260` | **EXISTS** |
+| `POST /api/v1/auth/logout` | `masterService.ts` | `v2/backend/src/server.ts:371` | **EXISTS** |
+| `GET /api/v1/auth/me` | `masterService.ts` | `v2/backend/src/server.ts:397` | **EXISTS** |
+| `GET /api/v1/work-centres` | `masterService.ts`, `PartsPage.tsx` | `v2/backend/src/server.ts:421` | **EXISTS** |
+| `POST /api/v1/work-centres` | `masterService.ts` | `v2/backend/src/routes/masters.ts:46` | **EXISTS** |
+| `GET /api/v1/machines` | `masterService.ts`, `OverviewDashboardPage.tsx`, `PartsPage.tsx` | `v2/backend/src/server.ts:467` | **EXISTS** |
+| `POST /api/v1/machines` | `masterService.ts` | `v2/backend/src/routes/masters.ts:91` | **EXISTS** |
+| `DELETE /api/v1/machines/:id` | `masterService.ts` | `v2/backend/src/routes/masters.ts:139` | **EXISTS** |
+| `GET /api/v1/machines/:id/rates` | `masterService.ts` | `v2/backend/src/server.ts:527` | **EXISTS** |
+| `POST /api/v1/machines/:id/rates` | `masterService.ts` | `v2/backend/src/routes/masters.ts:178` | **EXISTS** |
+| `GET /api/v1/customers` | `CustomersPage.tsx`, `PartsPage.tsx` | `v2/backend/src/routes/masters.ts:234` | **EXISTS** |
+| `POST /api/v1/customers` | `CustomersPage.tsx` | `v2/backend/src/routes/masters.ts:271` | **EXISTS** |
+| `GET /api/v1/customer-prices` | `CustomersPage.tsx` | `v2/backend/src/routes/masters.ts:315` | **EXISTS** |
+| `POST /api/v1/customer-prices` | `CustomersPage.tsx` | `v2/backend/src/routes/masters.ts:345` | **EXISTS** |
+| `GET /api/v1/parts` | `PartsPage.tsx`, `CustomersPage.tsx` | `v2/backend/src/routes/masters.ts:401` | **EXISTS** |
+| `POST /api/v1/parts` | `PartsPage.tsx` | `v2/backend/src/routes/masters.ts:437` | **EXISTS** |
+| `GET /api/v1/parts/:id/routings` | `PartsPage.tsx` | `v2/backend/src/routes/masters_extended.ts:46` | **EXISTS** |
+| `POST /api/v1/parts/:id/routings` | `PartsPage.tsx` | `v2/backend/src/routes/masters_extended.ts:79` | **EXISTS** |
+| `GET /api/v1/routings/:id/cycle-standards` | `PartsPage.tsx` | `v2/backend/src/routes/masters_extended.ts:183` | **EXISTS** |
+| `POST /api/v1/routings/:id/cycle-standards` | `PartsPage.tsx` | `v2/backend/src/routes/masters_extended.ts:215` | **EXISTS** |
+| `GET /api/v1/shifts` | `masterService.ts` | `v2/backend/src/routes/masters_extended.ts:268` | **EXISTS** |
+| `GET /api/v1/users` | `TeamPage.tsx` | `v2/backend/src/routes/masters_extended.ts:343` | **EXISTS** |
+| `POST /api/v1/users` | `TeamPage.tsx` | `v2/backend/src/routes/masters_extended.ts:372` | **EXISTS** |
+| `GET /api/v1/company/settings` | `masterService.ts` | `v2/backend/src/server.ts:578` | **EXISTS** |
+| `PATCH /api/v1/company/settings` | `masterService.ts` | `v2/backend/src/routes/masters_extended.ts:423` | **EXISTS** |
+| `GET /api/v1/audit-logs` | `AuditLogPage.tsx` | `v2/backend/src/server.ts:703` | **EXISTS** |
+| `GET /api/v1/imports/templates/:import_type` | `ImportsPage.tsx` | `v2/backend/src/routes/imports.ts:214` | **EXISTS** |
+| `POST /api/v1/imports/:import_type/preview` | `ImportsPage.tsx` | `v2/backend/src/routes/imports.ts:625` | **EXISTS** |
+| `POST /api/v1/imports/:import_type/commit` | `ImportsPage.tsx` | `v2/backend/src/routes/imports.ts:666` | **EXISTS** |
+| `POST /api/v1/imports/:batch_id/void` | `ImportsPage.tsx` | `v2/backend/src/routes/imports.ts:707` | **EXISTS** |
+| `GET /api/v1/imports/history` | `ImportsPage.tsx` | `v2/backend/src/routes/imports.ts:813` | **EXISTS** |
+| `POST /api/v1/costing/recalculate` | `OverviewDashboardPage.tsx`, `CostDashboardPage.tsx`, `ImportsPage.tsx` | `v2/backend/src/routes/costing.ts:244` | **EXISTS** |
+| `GET /api/v1/dashboards/a` | `OverviewDashboardPage.tsx`, `CostDashboardPage.tsx` | `v2/backend/src/server.ts:634` | **EXISTS** |
+| `GET /api/v1/dashboards/b` | `OverviewDashboardPage.tsx`, `CostDashboardPage.tsx` | `v2/backend/src/server.ts:668` | **EXISTS** |
+| `GET /api/v1/analytics/machines` | `OverviewDashboardPage.tsx`, `CostDashboardPage.tsx` | `v2/backend/src/routes/costing.ts:601` | **EXISTS** |
+| `GET /api/v1/reports/export` | `CostDashboardPage.tsx` (previously `<a href>`) | — | **MISSING** — UI button now disabled (`Export (Slice 5)`) |
+| Explain This Number modal | `CostDashboardPage.tsx` | Uses `dashboards/a|b` payload directly | **EXISTS** (no separate missing call) |
+
+- Removed hardcoded `"Recalculate Dec 2026"` label and fixed date range in `ImportsPage.tsx`; replaced with user-controlled `recalcFrom` / `recalcTo` date inputs.
+
+#### 2. Real Browser Verification (Admin & Production User, Light & Dark Screenshots)
+- **Status: `FAIL` (not verified inside offline sandbox)** — PostgreSQL (`localhost:5432`) and running backend/frontend servers are unreachable from the sandbox. No screen is claimed live end-to-end here until verified in a browser against the running backend.
+
+#### 3. Frontend Tests (`v2/frontend` Vitest + Testing Library)
+```text
+$ cd v2/frontend && npx vitest run && npm run build
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Duration  1.68s
+dist/assets/index-neXDmUFq.js   767.02 kB │ gzip: 215.12 kB
+✓ built in 2.10s
+```
+- Covers `MachinesPage` (no `hourly_rate`/`₹`/`Add Rate` for `production_user`), `PartsPage` (loading, empty, no `/customers` call or `₹`/`Add Part` for `production_user`), `CustomersPage` (error/403 state), `TeamPage` (loading, empty), `AuditLogPage` (loading, empty).
+
+#### 4. Backend Items (a–d)
+- **(a) Expanded `v2/backend/tests/registry_generated.test.ts`:** now **4** generated matrix tests (`401` unauthenticated on all non-public routes, `403` for `production_user` on all admin-only routes, `400` bad UUID on all `:id`/`:batch_id` routes, `2xx` for `company_admin` on all non-parameterized `GET` routes). `.github/workflows/v2-ci.yml` exact live TAP threshold updated to **`PASSED == 15`** (`FAIL` until re-run live with `RUN_PG_TESTS=1`).
+- **(b) Schema diff:** classified table recorded above in this file; raw `/tmp/v1_schema.sql` and `/tmp/v2_schema.sql` live on the user's Mac outside the sandbox.
+- **(c) Route-parity checklist:** recorded above (Slice 1, 2, 3 ported; Slice 4 `/alerts` and Slice 5 `/reports/export` + `/pilot` remain `MISSING`).
+- **(d) Commit ALL source changes** via `git add -A` (after confirming `git status` shows no `.env`, `node_modules/`, or real spreadsheets).
+
+---
+
+### `imports.ts` vs `05-import-template-spec.md` Gap Audit & Golden E2E Test (2026-12-15)
+
+#### 1. `05-import-template-spec.md` Checklist (`v2/backend/src/routes/imports.ts`)
+| Spec Check | Status | Evidence (`file:line`) |
+|---|---|---|
+| Max upload size (`MAX_IMPORT_BYTES`) | **IMPLEMENTED** | `v2/backend/src/routes/imports.ts:55-58` (`multer` `fileSize` limit) |
+| Max row count (`MAX_IMPORT_ROWS`) | **IMPLEMENTED** | `v2/backend/src/routes/imports.ts:164-166` |
+| CSV parsing (UTF-8 BOM strip, quoted fields) | **IMPLEMENTED** | `v2/backend/src/routes/imports.ts:126-175` |
+| Duplicate SHA-256 fingerprint (`production_entries`) | **IMPLEMENTED** | `v2/backend/src/routes/imports.ts:286-290,373-392` |
+| Downtime `NULLS NOT DISTINCT` unique guard | **IMPLEMENTED** | `v2/backend/src/routes/imports.ts:559-560` + DB index `uq_downtime_active` |
+| Void batch (`POST /:batch_id/void`) | **IMPLEMENTED** | `v2/backend/src/routes/imports.ts:707-796` (soft-voids entries, supersedes `costing_results`) |
+| `production_user` financial redaction | **IMPLEMENTED** | `importBatchSummarySchema` has zero financial fields (`imports.ts:81-98`) |
+| Audit log rows (`import.commit`, `import.void`) | **IMPLEMENTED** | `v2/backend/src/routes/imports.ts:573-586,770-778` |
+| Magic bytes / file signature check | **MISSING** | Only CSV text parsing is implemented; no binary signature check yet |
+| Zip-bomb guards & `.xlsx`/`.xls` parsing | **MISSING** | CSV only (`ImportsPage.tsx` restricts picker to `.csv,text/csv`) |
+| Overlapping-run validation (`OVERLAPPING_RUN`) | **MISSING** | Not yet checked intra-file or against committed rows |
+| Shift-capacity validation (`EXCEEDS_SHIFT_CAPACITY`) | **MISSING** | Not yet summed against `shift.nominal_minutes` |
+| Atomic replace/correct-batch (`POST /:batch_id/correct`) | **MISSING** | Only `void` exists; manual re-upload required after void |
+
+#### 2. Golden End-to-End Live Test (`v2/backend/tests/golden_e2e.test.ts`)
+- **Fixtures (tracked via `.gitignore` exception `!v2/backend/tests/fixtures/**`):**
+  - `v2/backend/tests/fixtures/golden_production.csv`
+  - `v2/backend/tests/fixtures/golden_downtime.csv`
+- **Status:** **PASS (tsc 0 errors)** / **PENDING live PostgreSQL execution** (`RUN_PG_TESTS=1`).
+- Asserts exact golden values: Dashboard A (`std=2200.00`, `mfg=2533.33`, `rev=2400.00`, `profit=-133.33`, `margin=-5.56%`, `variance=333.33`), Dashboard B after 30-min VMC-01 breakdown (`mfg=2773.33`, `profit=-373.33`, `allocated_breakdown=240.00`, `B - A = 240.00`).
+
+#### 3. CI Workflow & Frontend Tests
+```text
+$ cd v2/frontend && npx vitest run
+ Test Files  2 passed (2)
+      Tests  9 passed (9)
+   Duration  1.52s
+```
+- `.github/workflows/v2-ci.yml`: added `frontend` job (`npm ci`, `npx vitest run`, `npm run build`); updated live PG TAP gate to include `tests/golden_e2e.test.ts` with exact threshold **`PASSED == 16`**.
+
+#### 4. Raw Schema Diff File (`docs/analysis/schema-diff-v1-v2.txt`)
+- **Status: `FAIL (pending host command)`** — `/tmp/v1_schema.sql` and `/tmp/v2_schema.sql` reside on the user's Mac outside the offline sandbox; run `diff -u /tmp/v1_schema.sql /tmp/v2_schema.sql > docs/analysis/schema-diff-v1-v2.txt` locally before committing.

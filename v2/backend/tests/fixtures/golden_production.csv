@@ -1,0 +1,3 @@
+production_date,shift_code,machine_code,part_code,setup_code,run_start,run_end,productive_minutes,setup_changeover_minutes,total_produced_qty,accepted_qty,rejected_qty,rework_qty,rejection_reason,operator_note
+2026-12-10,A,CNC-01,P-100,OP10-CNC,06:00,08:10,120,0,100,100,0,0,,Golden CNC run
+2026-12-10,A,VMC-01,P-100,OP20-VMC,08:15,11:15,166.6666667,0,100,100,0,0,,Golden VMC run

@@ -29,6 +29,7 @@ __pycache__/
 *.xls
 !templates/**
 !**/templates/**
+!v2/backend/tests/fixtures/**
 data/samples/
 *.egg-info/
 

@@ -22,10 +22,11 @@ import {
   verifyPassword,
 } from "./auth/security.ts";
 import { config, corsOriginList } from "./config.ts";
-import { Dec, sumDec } from "./costing/decimal.ts";
 import { closePools, platformPool, withPlatformTransaction, withTenantTransaction } from "./db.ts";
 import { checkRefreshOrigin } from "./http/csrf.ts";
 import { generateOpenApiSpec, registerRoute } from "./http/registry.ts";
+import { buildFullDashboard, registerCostingRoutes } from "./routes/costing.ts";
+import { registerImportRoutes } from "./routes/imports.ts";
 import { registerMasterSliceRoutes } from "./routes/masters.ts";
 import { registerMasterExtendedRoutes } from "./routes/masters_extended.ts";
 
@@ -626,72 +627,6 @@ const dashboardResponseSchema = z.object({
   stale_count: z.number().int(),
 });
 
-async function buildDashboard(
-  view: "A_DIRECT" | "B_DOWNTIME_ALLOCATED",
-  companyId: string,
-  dateFrom: string,
-  dateTo: string,
-) {
-  return withTenantTransaction(companyId, async (client) => {
-    const cRes = await client.query<{
-      batch_direct_cost: string | null;
-      allocated_breakdown_cost: string;
-      allocated_blockage_cost: string;
-      allocated_other_cost: string;
-      data_quality: string;
-      is_stale: boolean;
-    }>(
-      `SELECT batch_direct_cost::text, allocated_breakdown_cost::text,
-              allocated_blockage_cost::text, allocated_other_cost::text,
-              data_quality, is_stale
-       FROM costing_results
-       WHERE company_id = $1 AND superseded_at IS NULL
-         AND production_date >= $2 AND production_date <= $3`,
-      [companyId, dateFrom, dateTo],
-    );
-    const unallocRes = await client.query<{ total_unallocated_cost: string }>(
-      `SELECT COALESCE(SUM(total_unallocated_cost), 0)::text AS total_unallocated_cost
-       FROM unallocated_downtime_losses
-       WHERE company_id = $1 AND superseded_at IS NULL
-         AND production_date >= $2 AND production_date <= $3`,
-      [companyId, dateFrom, dateTo],
-    );
-
-    const rows = cRes.rows;
-    const includeDt = view === "B_DOWNTIME_ALLOCATED";
-    const sumDirect = sumDec(rows.map((r) => (r.batch_direct_cost ? Dec.from(r.batch_direct_cost) : Dec.ZERO)));
-    const sumBkdn = includeDt ? sumDec(rows.map((r) => Dec.from(r.allocated_breakdown_cost))) : Dec.ZERO;
-    const sumBlk = includeDt ? sumDec(rows.map((r) => Dec.from(r.allocated_blockage_cost))) : Dec.ZERO;
-    const sumOth = includeDt ? sumDec(rows.map((r) => Dec.from(r.allocated_other_cost))) : Dec.ZERO;
-    const sumMfg = sumDirect.add(sumBkdn).add(sumBlk).add(sumOth);
-    const sumUnalloc = Dec.from(unallocRes.rows[0]?.total_unallocated_cost ?? "0");
-
-    const dqCounts: Record<string, number> = {};
-    for (const r of rows) dqCounts[r.data_quality] = (dqCounts[r.data_quality] ?? 0) + 1;
-
-    return {
-      view,
-      date_from: dateFrom,
-      date_to: dateTo,
-      kpis: {
-        production_quantity: 0,
-        customer_revenue: Dec.ZERO.toFixed(2),
-        manufacturing_cost: sumMfg.toFixed(2),
-        profit_loss: Dec.ZERO.sub(sumMfg).toFixed(2),
-        machine_cost_margin_pct: null,
-        productive_machine_cost: sumDirect.toFixed(2),
-        allocated_breakdown_cost: sumBkdn.toFixed(2),
-        allocated_blockage_cost: sumBlk.toFixed(2),
-        allocated_other_cost: sumOth.toFixed(2),
-        unallocated_downtime_cost: sumUnalloc.toFixed(2),
-        data_quality_counts: dqCounts,
-      },
-      cycle_bars: [],
-      stale_count: rows.filter((r) => r.is_stale).length,
-    };
-  });
-}
-
 registerRoute(
   app,
   {
@@ -710,7 +645,7 @@ registerRoute(
           return;
         }
         res.json(
-          await buildDashboard(
+          await buildFullDashboard(
             "A_DIRECT",
             cid,
             String(req.query.date_from ?? "2026-12-01"),
@@ -744,7 +679,7 @@ registerRoute(
           return;
         }
         res.json(
-          await buildDashboard(
+          await buildFullDashboard(
             "B_DOWNTIME_ALLOCATED",
             cid,
             String(req.query.date_from ?? "2026-12-01"),
@@ -814,6 +749,12 @@ registerRoute(
 // ── Vertical Slice 1: Masters write/read routes ───────────────────────────
 registerMasterSliceRoutes(app);
 registerMasterExtendedRoutes(app);
+
+// ── Vertical Slice 2: Imports routes (CSV preview/commit/void/history) ────
+registerImportRoutes(app);
+
+// ── Vertical Slice 3: Costing recalculate, explain & machine analytics ────
+registerCostingRoutes(app);
 
 // ── Global Error Handler ──────────────────────────────────────────────────
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

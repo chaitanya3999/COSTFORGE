@@ -1,0 +1,2 @@
+production_date,shift_code,machine_code,category,duration_minutes,reason_code,reason_description
+2026-12-10,A,VMC-01,breakdown,30,BRK-01,Spindle fault

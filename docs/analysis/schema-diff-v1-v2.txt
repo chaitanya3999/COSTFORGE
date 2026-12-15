@@ -1,0 +1,1151 @@
+--- /tmp/v1_schema.sql	2026-12-15 14:17:04
++++ /tmp/v2_schema.sql	2026-12-15 14:17:04
+@@ -2,7 +2,7 @@
+ -- PostgreSQL database dump
+ --
+ 
+-\restrict DkziR6Y2JmDiCBu6WThkFSqiM4zyvNaxPr4DamV6VwRQbPnbLDdyTIQg9Fl1iia
++\restrict xiUVUyTLtJZjJ6u2QBT2vbUedzAQjtLaHeGV14Bfm3bqiPUPq9qMcXprgtRpcWU
+ 
+ -- Dumped from database version 16.16 (Homebrew)
+ -- Dumped by pg_dump version 16.16 (Homebrew)
+@@ -60,11 +60,11 @@
+     company_id uuid NOT NULL,
+     alert_id uuid NOT NULL,
+     title character varying(255) NOT NULL,
+-    description text NOT NULL,
++    description text DEFAULT ''::text NOT NULL,
+     owner_user_id uuid NOT NULL,
+     due_date date NOT NULL,
+-    status character varying(32) NOT NULL,
+-    baseline_snapshot_json jsonb NOT NULL,
++    status character varying(32) DEFAULT 'assigned'::character varying NOT NULL,
++    baseline_snapshot_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+     verification_snapshot_json jsonb,
+     verification_notes text,
+     verified_by uuid,
+@@ -78,17 +78,6 @@
+ ALTER TABLE public.action_items OWNER TO costforge;
+ 
+ --
+--- Name: alembic_version; Type: TABLE; Schema: public; Owner: costforge
+---
+-
+-CREATE TABLE public.alembic_version (
+-    version_num character varying(32) NOT NULL
+-);
+-
+-
+-ALTER TABLE public.alembic_version OWNER TO costforge;
+-
+---
+ -- Name: alerts; Type: TABLE; Schema: public; Owner: costforge
+ --
+ 
+@@ -100,17 +89,17 @@
+     severity character varying(16) NOT NULL,
+     title character varying(255) NOT NULL,
+     confirmed_finding text NOT NULL,
+-    hypotheses_json jsonb NOT NULL,
+-    recommended_actions_json jsonb NOT NULL,
++    hypotheses_json jsonb DEFAULT '[]'::jsonb NOT NULL,
++    recommended_actions_json jsonb DEFAULT '[]'::jsonb NOT NULL,
+     estimated_opportunity_note text,
+-    source_metrics_json jsonb NOT NULL,
++    source_metrics_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+     metric_value numeric(18,6) NOT NULL,
+     baseline_value numeric(18,6),
+-    llm_provider character varying(64) NOT NULL,
+-    llm_validation_status character varying(32) NOT NULL,
+-    is_price_sensitive boolean NOT NULL,
+-    status character varying(32) NOT NULL,
+-    occurrence_count integer NOT NULL,
++    llm_provider character varying(64) DEFAULT 'template_mock'::character varying NOT NULL,
++    llm_validation_status character varying(32) DEFAULT 'disabled'::character varying NOT NULL,
++    is_price_sensitive boolean DEFAULT false NOT NULL,
++    status character varying(32) DEFAULT 'open'::character varying NOT NULL,
++    occurrence_count integer DEFAULT 1 NOT NULL,
+     first_detected_at timestamp with time zone DEFAULT now() NOT NULL,
+     last_material_change_at timestamp with time zone DEFAULT now() NOT NULL
+ );
+@@ -166,26 +155,26 @@
+ 
+ CREATE TABLE public.company_settings (
+     company_id uuid NOT NULL,
+-    price_tax_treatment character varying(32) NOT NULL,
+-    default_price_uom character varying(32) NOT NULL,
+-    productive_time_mode character varying(48) NOT NULL,
+-    quality_cost_treatment character varying(48) NOT NULL,
+-    rework_treatment character varying(48) NOT NULL,
+-    downtime_allocation_method character varying(48) NOT NULL,
+-    other_downtime_policy character varying(48) NOT NULL,
+-    unallocated_downtime_policy character varying(48) NOT NULL,
+-    rounding_mode character varying(24) NOT NULL,
+-    currency_decimal_places integer NOT NULL,
+-    unit_cost_decimal_places integer NOT NULL,
+-    qty_reconciliation_mode character varying(32) NOT NULL,
+-    import_commit_mode character varying(32) NOT NULL,
+-    backdated_recalc_mode character varying(40) NOT NULL,
+-    include_material_cost boolean NOT NULL,
+-    include_tooling_cost boolean NOT NULL,
+-    external_llm_enabled boolean NOT NULL,
+-    alert_thresholds_json jsonb NOT NULL,
+-    pilot_validators_json jsonb NOT NULL,
+-    confirmation_status_json jsonb NOT NULL,
++    price_tax_treatment character varying(32) DEFAULT 'exclusive_of_gst'::character varying NOT NULL,
++    default_price_uom character varying(32) DEFAULT 'per_piece'::character varying NOT NULL,
++    productive_time_mode character varying(48) DEFAULT 'require_verified_else_estimated'::character varying NOT NULL,
++    quality_cost_treatment character varying(48) DEFAULT 'accepted_only_no_scrap_credit'::character varying NOT NULL,
++    rework_treatment character varying(48) DEFAULT 'exclude_from_accepted'::character varying NOT NULL,
++    downtime_allocation_method character varying(48) DEFAULT 'proportional_productive_minutes'::character varying NOT NULL,
++    other_downtime_policy character varying(48) DEFAULT 'track_separately_exclude_from_allocation'::character varying NOT NULL,
++    unallocated_downtime_policy character varying(48) DEFAULT 'hold_as_unallocated_shift_loss'::character varying NOT NULL,
++    rounding_mode character varying(24) DEFAULT 'ROUND_HALF_UP'::character varying NOT NULL,
++    currency_decimal_places integer DEFAULT 2 NOT NULL,
++    unit_cost_decimal_places integer DEFAULT 2 NOT NULL,
++    qty_reconciliation_mode character varying(32) DEFAULT 'strict_error'::character varying NOT NULL,
++    import_commit_mode character varying(32) DEFAULT 'all_or_nothing'::character varying NOT NULL,
++    backdated_recalc_mode character varying(40) DEFAULT 'mark_stale_and_prompt_recalc'::character varying NOT NULL,
++    include_material_cost boolean DEFAULT false NOT NULL,
++    include_tooling_cost boolean DEFAULT false NOT NULL,
++    external_llm_enabled boolean DEFAULT false NOT NULL,
++    alert_thresholds_json jsonb DEFAULT '{}'::jsonb NOT NULL,
++    pilot_validators_json jsonb DEFAULT '{}'::jsonb NOT NULL,
++    confirmation_status_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+     updated_at timestamp with time zone DEFAULT now() NOT NULL
+ );
+ 
+@@ -218,19 +207,19 @@
+     standard_cost_per_piece numeric(18,6),
+     actual_direct_cost_per_piece numeric(18,6),
+     batch_direct_cost numeric(18,6),
+-    rework_pool_cost numeric(18,6) NOT NULL,
+-    scrap_value numeric(18,6) NOT NULL,
++    rework_pool_cost numeric(18,6) DEFAULT 0 NOT NULL,
++    scrap_value numeric(18,6) DEFAULT 0 NOT NULL,
+     productive_seconds_used integer,
+     productive_time_source character varying(40) NOT NULL,
+-    allocated_breakdown_cost numeric(18,6) NOT NULL,
+-    allocated_blockage_cost numeric(18,6) NOT NULL,
+-    allocated_other_cost numeric(18,6) NOT NULL,
+-    allocated_downtime_total numeric(18,6) NOT NULL,
++    allocated_breakdown_cost numeric(18,6) DEFAULT 0 NOT NULL,
++    allocated_blockage_cost numeric(18,6) DEFAULT 0 NOT NULL,
++    allocated_other_cost numeric(18,6) DEFAULT 0 NOT NULL,
++    allocated_downtime_total numeric(18,6) DEFAULT 0 NOT NULL,
+     batch_total_cost numeric(18,6),
+     data_quality character varying(24) NOT NULL,
+-    quality_notes_json jsonb NOT NULL,
+-    settings_snapshot_json jsonb NOT NULL,
+-    is_stale boolean NOT NULL,
++    quality_notes_json jsonb DEFAULT '[]'::jsonb NOT NULL,
++    settings_snapshot_json jsonb DEFAULT '{}'::jsonb NOT NULL,
++    is_stale boolean DEFAULT false NOT NULL,
+     superseded_at timestamp with time zone,
+     computed_at timestamp with time zone DEFAULT now() NOT NULL
+ );
+@@ -250,12 +239,12 @@
+     customer_id uuid NOT NULL,
+     part_id uuid NOT NULL,
+     selling_price numeric(18,6) NOT NULL,
+-    unit_of_measure character varying(32) NOT NULL,
+-    tax_treatment character varying(32) NOT NULL,
+-    gst_rate_pct numeric(6,2) NOT NULL,
++    unit_of_measure character varying(32) DEFAULT 'pcs'::character varying NOT NULL,
++    tax_treatment character varying(32) DEFAULT 'exclusive_of_gst'::character varying NOT NULL,
++    gst_rate_pct numeric(6,2) DEFAULT 0 NOT NULL,
+     effective_from date NOT NULL,
+     effective_to date,
+-    notes text NOT NULL,
++    notes text DEFAULT ''::text NOT NULL,
+     created_by uuid,
+     created_at timestamp with time zone DEFAULT now() NOT NULL
+ );
+@@ -275,7 +264,7 @@
+     code character varying(64) NOT NULL,
+     name character varying(255) NOT NULL,
+     contact_email character varying(255),
+-    is_active boolean NOT NULL,
++    is_active boolean DEFAULT true NOT NULL,
+     deleted_at timestamp with time zone
+ );
+ 
+@@ -294,10 +283,10 @@
+     routing_operation_id uuid NOT NULL,
+     machine_id uuid,
+     standard_cycle_seconds integer NOT NULL,
+-    revision integer NOT NULL,
++    revision integer DEFAULT 1 NOT NULL,
+     effective_from date NOT NULL,
+     effective_to date,
+-    reason text NOT NULL,
++    reason text DEFAULT ''::text NOT NULL,
+     created_by uuid,
+     created_at timestamp with time zone DEFAULT now() NOT NULL
+ );
+@@ -340,7 +329,7 @@
+     company_id uuid NOT NULL,
+     routing_operation_id uuid NOT NULL,
+     machine_id uuid NOT NULL,
+-    is_preferred boolean NOT NULL
++    is_preferred boolean DEFAULT false NOT NULL
+ );
+ 
+ ALTER TABLE ONLY public.eligible_machines FORCE ROW LEVEL SECURITY;
+@@ -359,12 +348,12 @@
+     file_name character varying(255) NOT NULL,
+     file_hash character varying(64) NOT NULL,
+     file_size_bytes integer NOT NULL,
+-    status character varying(24) NOT NULL,
+-    total_rows integer NOT NULL,
+-    valid_rows integer NOT NULL,
+-    error_rows integer NOT NULL,
+-    duplicate_rows integer NOT NULL,
+-    commit_mode character varying(32) NOT NULL,
++    status character varying(24) DEFAULT 'previewed'::character varying NOT NULL,
++    total_rows integer DEFAULT 0 NOT NULL,
++    valid_rows integer DEFAULT 0 NOT NULL,
++    error_rows integer DEFAULT 0 NOT NULL,
++    duplicate_rows integer DEFAULT 0 NOT NULL,
++    commit_mode character varying(32) DEFAULT 'all_or_nothing'::character varying NOT NULL,
+     replaces_batch_id uuid,
+     uploaded_by uuid,
+     voided_at timestamp with time zone,
+@@ -411,8 +400,8 @@
+     hourly_rate numeric(18,6) NOT NULL,
+     effective_from date NOT NULL,
+     effective_to date,
+-    includes_downtime_allowance boolean NOT NULL,
+-    rate_inclusions_note text NOT NULL,
++    includes_downtime_allowance boolean DEFAULT false NOT NULL,
++    rate_inclusions_note text DEFAULT ''::text NOT NULL,
+     created_by uuid,
+     created_at timestamp with time zone DEFAULT now() NOT NULL
+ );
+@@ -432,8 +421,8 @@
+     work_centre_id uuid NOT NULL,
+     code character varying(64) NOT NULL,
+     name character varying(255) NOT NULL,
+-    status character varying(24) NOT NULL,
+-    active_from date NOT NULL,
++    status character varying(24) DEFAULT 'active'::character varying NOT NULL,
++    active_from date DEFAULT CURRENT_DATE NOT NULL,
+     active_to date,
+     is_active boolean DEFAULT true NOT NULL,
+     deleted_at timestamp with time zone
+@@ -454,8 +443,8 @@
+     customer_id uuid NOT NULL,
+     code character varying(64) NOT NULL,
+     name character varying(255) NOT NULL,
+-    unit_of_measure character varying(32) NOT NULL,
+-    is_active boolean NOT NULL,
++    unit_of_measure character varying(32) DEFAULT 'pcs'::character varying NOT NULL,
++    is_active boolean DEFAULT true NOT NULL,
+     deleted_at timestamp with time zone
+ );
+ 
+@@ -471,7 +460,7 @@
+ CREATE TABLE public.permissions (
+     id uuid NOT NULL,
+     code character varying(80) NOT NULL,
+-    description text NOT NULL
++    description text DEFAULT ''::text NOT NULL
+ );
+ 
+ 
+@@ -492,7 +481,7 @@
+     within_tolerance boolean NOT NULL,
+     validator_role character varying(40) NOT NULL,
+     validator_name character varying(120) NOT NULL,
+-    notes text NOT NULL,
++    notes text DEFAULT ''::text NOT NULL,
+     checked_at timestamp with time zone DEFAULT now() NOT NULL
+ );
+ 
+@@ -518,16 +507,16 @@
+     run_end time without time zone NOT NULL,
+     elapsed_seconds integer NOT NULL,
+     productive_seconds integer,
+-    productive_time_source character varying(40) NOT NULL,
++    productive_time_source character varying(40) DEFAULT 'missing'::character varying NOT NULL,
+     setup_changeover_seconds integer,
+     total_produced_qty integer NOT NULL,
+     accepted_qty integer NOT NULL,
+     rejected_qty integer NOT NULL,
+-    rework_qty integer NOT NULL,
++    rework_qty integer DEFAULT 0 NOT NULL,
+     rejection_reason character varying(500),
+-    scrap_value numeric(18,6) NOT NULL,
++    scrap_value numeric(18,6) DEFAULT 0 NOT NULL,
+     tool_changes integer,
+-    material_cost numeric(18,6) NOT NULL,
++    material_cost numeric(18,6) DEFAULT 0 NOT NULL,
+     operator_note character varying(500),
+     row_fingerprint character varying(64) NOT NULL,
+     voided_at timestamp with time zone,
+@@ -577,7 +566,7 @@
+     id uuid NOT NULL,
+     code character varying(40) NOT NULL,
+     name character varying(120) NOT NULL,
+-    description text NOT NULL
++    description text DEFAULT ''::text NOT NULL
+ );
+ 
+ 
+@@ -595,10 +584,10 @@
+     sequence integer NOT NULL,
+     setup_code character varying(64) NOT NULL,
+     setup_name character varying(255) NOT NULL,
+-    revision integer NOT NULL,
++    revision integer DEFAULT 1 NOT NULL,
+     effective_from date NOT NULL,
+     effective_to date,
+-    is_active boolean NOT NULL,
++    is_active boolean DEFAULT true NOT NULL,
+     deleted_at timestamp with time zone
+ );
+ 
+@@ -613,6 +602,7 @@
+ 
+ CREATE TABLE public.schema_migrations (
+     name character varying(255) NOT NULL,
++    checksum character varying(64) NOT NULL,
+     applied_at timestamp with time zone DEFAULT now() NOT NULL
+ );
+ 
+@@ -630,9 +620,9 @@
+     name character varying(120) NOT NULL,
+     start_time time without time zone NOT NULL,
+     end_time time without time zone NOT NULL,
+-    break_minutes integer NOT NULL,
+-    nominal_minutes integer NOT NULL,
+-    is_active boolean NOT NULL,
++    break_minutes integer DEFAULT 30 NOT NULL,
++    nominal_minutes integer DEFAULT 480 NOT NULL,
++    is_active boolean DEFAULT true NOT NULL,
+     deleted_at timestamp with time zone
+ );
+ 
+@@ -651,11 +641,11 @@
+     production_date date NOT NULL,
+     shift_id uuid NOT NULL,
+     machine_id uuid NOT NULL,
+-    breakdown_cost numeric(18,6) NOT NULL,
+-    blockage_cost numeric(18,6) NOT NULL,
+-    other_cost numeric(18,6) NOT NULL,
+-    total_unallocated_cost numeric(18,6) NOT NULL,
+-    tracked_other_excluded_cost numeric(18,6) NOT NULL,
++    breakdown_cost numeric(18,6) DEFAULT 0 NOT NULL,
++    blockage_cost numeric(18,6) DEFAULT 0 NOT NULL,
++    other_cost numeric(18,6) DEFAULT 0 NOT NULL,
++    total_unallocated_cost numeric(18,6) DEFAULT 0 NOT NULL,
++    tracked_other_excluded_cost numeric(18,6) DEFAULT 0 NOT NULL,
+     reason character varying(80) NOT NULL,
+     superseded_at timestamp with time zone,
+     computed_at timestamp with time zone DEFAULT now() NOT NULL
+@@ -678,11 +668,11 @@
+     password_hash character varying(255) NOT NULL,
+     role_id uuid NOT NULL,
+     is_active boolean DEFAULT true NOT NULL,
++    failed_login_attempts integer DEFAULT 0 NOT NULL,
++    locked_until timestamp with time zone,
+     last_login_at timestamp with time zone,
+     deleted_at timestamp with time zone,
+-    created_at timestamp with time zone DEFAULT now() NOT NULL,
+-    failed_login_attempts integer DEFAULT 0 NOT NULL,
+-    locked_until timestamp with time zone
++    created_at timestamp with time zone DEFAULT now() NOT NULL
+ );
+ 
+ 
+@@ -712,14 +702,6 @@
+ 
+ ALTER TABLE ONLY public.action_items
+     ADD CONSTRAINT action_items_pkey PRIMARY KEY (id);
+-
+-
+---
+--- Name: alembic_version alembic_version_pkc; Type: CONSTRAINT; Schema: public; Owner: costforge
+---
+-
+-ALTER TABLE ONLY public.alembic_version
+-    ADD CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num);
+ 
+ 
+ --
+@@ -923,6 +905,14 @@
+ 
+ 
+ --
++-- Name: refresh_tokens refresh_tokens_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: costforge
++--
++
++ALTER TABLE ONLY public.refresh_tokens
++    ADD CONSTRAINT refresh_tokens_token_hash_key UNIQUE (token_hash);
++
++
++--
+ -- Name: role_permissions role_permissions_pkey; Type: CONSTRAINT; Schema: public; Owner: costforge
+ --
+ 
+@@ -1155,57 +1145,30 @@
+ 
+ 
+ --
+--- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: costforge
++-- Name: users users_email_key; Type: CONSTRAINT; Schema: public; Owner: costforge
+ --
+ 
+ ALTER TABLE ONLY public.users
+-    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+-
+-
+---
+--- Name: work_centres work_centres_pkey; Type: CONSTRAINT; Schema: public; Owner: costforge
+---
+-
+-ALTER TABLE ONLY public.work_centres
+-    ADD CONSTRAINT work_centres_pkey PRIMARY KEY (id);
+-
++    ADD CONSTRAINT users_email_key UNIQUE (email);
+ 
+---
+--- Name: ix_action_items_alert_id; Type: INDEX; Schema: public; Owner: costforge
+---
+ 
+-CREATE INDEX ix_action_items_alert_id ON public.action_items USING btree (alert_id);
+-
+-
+ --
+--- Name: ix_action_items_company_id; Type: INDEX; Schema: public; Owner: costforge
++-- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: costforge
+ --
+ 
+-CREATE INDEX ix_action_items_company_id ON public.action_items USING btree (company_id);
++ALTER TABLE ONLY public.users
++    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+ 
+ 
+ --
+--- Name: ix_alerts_company_id; Type: INDEX; Schema: public; Owner: costforge
++-- Name: work_centres work_centres_pkey; Type: CONSTRAINT; Schema: public; Owner: costforge
+ --
+ 
+-CREATE INDEX ix_alerts_company_id ON public.alerts USING btree (company_id);
++ALTER TABLE ONLY public.work_centres
++    ADD CONSTRAINT work_centres_pkey PRIMARY KEY (id);
+ 
+ 
+ --
+--- Name: ix_alerts_fingerprint; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_alerts_fingerprint ON public.alerts USING btree (fingerprint);
+-
+-
+---
+--- Name: ix_audit_logs_action; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_audit_logs_action ON public.audit_logs USING btree (action);
+-
+-
+---
+ -- Name: ix_audit_logs_company_created; Type: INDEX; Schema: public; Owner: costforge
+ --
+ 
+@@ -1213,101 +1176,10 @@
+ 
+ 
+ --
+--- Name: ix_audit_logs_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_audit_logs_company_id ON public.audit_logs USING btree (company_id);
+-
+-
+---
+--- Name: ix_audit_logs_created_at; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_audit_logs_created_at ON public.audit_logs USING btree (created_at);
+-
+-
+---
+--- Name: ix_audit_logs_entity_type; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_audit_logs_entity_type ON public.audit_logs USING btree (entity_type);
+-
+-
+---
+ -- Name: ix_costing_results_active_period; Type: INDEX; Schema: public; Owner: costforge
+ --
+ 
+ CREATE INDEX ix_costing_results_active_period ON public.costing_results USING btree (company_id, production_date, machine_id, part_id) WHERE (superseded_at IS NULL);
+-
+-
+---
+--- Name: ix_costing_results_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_costing_results_company_id ON public.costing_results USING btree (company_id);
+-
+-
+---
+--- Name: ix_costing_results_machine_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_costing_results_machine_id ON public.costing_results USING btree (machine_id);
+-
+-
+---
+--- Name: ix_costing_results_part_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_costing_results_part_id ON public.costing_results USING btree (part_id);
+-
+-
+---
+--- Name: ix_costing_results_production_date; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_costing_results_production_date ON public.costing_results USING btree (production_date);
+-
+-
+---
+--- Name: ix_costing_results_production_entry_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_costing_results_production_entry_id ON public.costing_results USING btree (production_entry_id);
+-
+-
+---
+--- Name: ix_customer_prices_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_customer_prices_company_id ON public.customer_prices USING btree (company_id);
+-
+-
+---
+--- Name: ix_customer_prices_part_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_customer_prices_part_id ON public.customer_prices USING btree (part_id);
+-
+-
+---
+--- Name: ix_customers_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_customers_company_id ON public.customers USING btree (company_id);
+-
+-
+---
+--- Name: ix_cycle_time_standards_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_cycle_time_standards_company_id ON public.cycle_time_standards USING btree (company_id);
+-
+-
+---
+--- Name: ix_cycle_time_standards_routing_operation_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_cycle_time_standards_routing_operation_id ON public.cycle_time_standards USING btree (routing_operation_id);
+ 
+ 
+ --
+@@ -1318,251 +1190,20 @@
+ 
+ 
+ --
+--- Name: ix_downtime_entries_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_downtime_entries_company_id ON public.downtime_entries USING btree (company_id);
+-
+-
+---
+--- Name: ix_downtime_entries_import_batch_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_downtime_entries_import_batch_id ON public.downtime_entries USING btree (import_batch_id);
+-
+-
+---
+--- Name: ix_downtime_entries_machine_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_downtime_entries_machine_id ON public.downtime_entries USING btree (machine_id);
+-
+-
+---
+--- Name: ix_downtime_entries_production_date; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_downtime_entries_production_date ON public.downtime_entries USING btree (production_date);
+-
+-
+---
+--- Name: ix_eligible_machines_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_eligible_machines_company_id ON public.eligible_machines USING btree (company_id);
+-
+-
+---
+--- Name: ix_import_batches_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_import_batches_company_id ON public.import_batches USING btree (company_id);
+-
+-
+---
+--- Name: ix_import_row_errors_batch_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_import_row_errors_batch_id ON public.import_row_errors USING btree (batch_id);
+-
+-
+---
+--- Name: ix_import_row_errors_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_import_row_errors_company_id ON public.import_row_errors USING btree (company_id);
+-
+-
+---
+--- Name: ix_machine_rates_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_machine_rates_company_id ON public.machine_rates USING btree (company_id);
+-
+-
+---
+--- Name: ix_machine_rates_machine_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_machine_rates_machine_id ON public.machine_rates USING btree (machine_id);
+-
+-
+---
+--- Name: ix_machines_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_machines_company_id ON public.machines USING btree (company_id);
+-
+-
+---
+--- Name: ix_parts_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_parts_company_id ON public.parts USING btree (company_id);
+-
+-
+---
+--- Name: ix_parts_customer_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_parts_customer_id ON public.parts USING btree (customer_id);
+-
+-
+---
+--- Name: ix_pilot_reconciliations_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_pilot_reconciliations_company_id ON public.pilot_reconciliations USING btree (company_id);
+-
+-
+---
+--- Name: ix_pilot_reconciliations_production_entry_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_pilot_reconciliations_production_entry_id ON public.pilot_reconciliations USING btree (production_entry_id);
+-
+-
+---
+ -- Name: ix_prod_entries_company_date_machine; Type: INDEX; Schema: public; Owner: costforge
+ --
+ 
+ CREATE INDEX ix_prod_entries_company_date_machine ON public.production_entries USING btree (company_id, production_date, machine_id) WHERE (voided_at IS NULL);
+-
+-
+---
+--- Name: ix_production_entries_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_production_entries_company_id ON public.production_entries USING btree (company_id);
+-
+-
+---
+--- Name: ix_production_entries_import_batch_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_production_entries_import_batch_id ON public.production_entries USING btree (import_batch_id);
+-
+-
+---
+--- Name: ix_production_entries_machine_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_production_entries_machine_id ON public.production_entries USING btree (machine_id);
+-
+-
+---
+--- Name: ix_production_entries_part_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_production_entries_part_id ON public.production_entries USING btree (part_id);
+-
+-
+---
+--- Name: ix_production_entries_production_date; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_production_entries_production_date ON public.production_entries USING btree (production_date);
+-
+-
+---
+--- Name: ix_production_entries_row_fingerprint; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_production_entries_row_fingerprint ON public.production_entries USING btree (row_fingerprint);
+-
+-
+---
+--- Name: ix_refresh_tokens_family_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_refresh_tokens_family_id ON public.refresh_tokens USING btree (family_id);
+-
+-
+---
+--- Name: ix_refresh_tokens_token_hash; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE UNIQUE INDEX ix_refresh_tokens_token_hash ON public.refresh_tokens USING btree (token_hash);
+-
+ 
+---
+--- Name: ix_refresh_tokens_user_id; Type: INDEX; Schema: public; Owner: costforge
+---
+ 
+-CREATE INDEX ix_refresh_tokens_user_id ON public.refresh_tokens USING btree (user_id);
+-
+-
+ --
+--- Name: ix_routing_operations_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_routing_operations_company_id ON public.routing_operations USING btree (company_id);
+-
+-
+---
+--- Name: ix_routing_operations_part_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_routing_operations_part_id ON public.routing_operations USING btree (part_id);
+-
+-
+---
+--- Name: ix_shifts_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_shifts_company_id ON public.shifts USING btree (company_id);
+-
+-
+---
+ -- Name: ix_unalloc_dt_active_period; Type: INDEX; Schema: public; Owner: costforge
+ --
+ 
+ CREATE INDEX ix_unalloc_dt_active_period ON public.unallocated_downtime_losses USING btree (company_id, production_date, machine_id) WHERE (superseded_at IS NULL);
+-
+-
+---
+--- Name: ix_unallocated_downtime_losses_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_unallocated_downtime_losses_company_id ON public.unallocated_downtime_losses USING btree (company_id);
+-
+-
+---
+--- Name: ix_unallocated_downtime_losses_machine_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_unallocated_downtime_losses_machine_id ON public.unallocated_downtime_losses USING btree (machine_id);
+ 
+ 
+ --
+--- Name: ix_unallocated_downtime_losses_production_date; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_unallocated_downtime_losses_production_date ON public.unallocated_downtime_losses USING btree (production_date);
+-
+-
+---
+--- Name: ix_users_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_users_company_id ON public.users USING btree (company_id);
+-
+-
+---
+--- Name: ix_users_email; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE UNIQUE INDEX ix_users_email ON public.users USING btree (email);
+-
+-
+---
+--- Name: ix_work_centres_company_id; Type: INDEX; Schema: public; Owner: costforge
+---
+-
+-CREATE INDEX ix_work_centres_company_id ON public.work_centres USING btree (company_id);
+-
+-
+---
+ -- Name: uq_downtime_active; Type: INDEX; Schema: public; Owner: costforge
+ --
+ 
+@@ -1676,7 +1317,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.costing_results
+-    ADD CONSTRAINT fk_costing_results_entry_tenant FOREIGN KEY (company_id, production_entry_id) REFERENCES public.production_entries(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_costing_results_entry_tenant FOREIGN KEY (company_id, production_entry_id) REFERENCES public.production_entries(company_id, id);
+ 
+ 
+ --
+@@ -1716,7 +1357,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.downtime_entries
+-    ADD CONSTRAINT fk_downtime_entries_batch_tenant FOREIGN KEY (company_id, import_batch_id) REFERENCES public.import_batches(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_downtime_entries_batch_tenant FOREIGN KEY (company_id, import_batch_id) REFERENCES public.import_batches(company_id, id);
+ 
+ 
+ --
+@@ -1724,7 +1365,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.downtime_entries
+-    ADD CONSTRAINT fk_downtime_entries_machine_tenant FOREIGN KEY (company_id, machine_id) REFERENCES public.machines(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_downtime_entries_machine_tenant FOREIGN KEY (company_id, machine_id) REFERENCES public.machines(company_id, id);
+ 
+ 
+ --
+@@ -1732,7 +1373,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.downtime_entries
+-    ADD CONSTRAINT fk_downtime_entries_shift_tenant FOREIGN KEY (company_id, shift_id) REFERENCES public.shifts(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_downtime_entries_shift_tenant FOREIGN KEY (company_id, shift_id) REFERENCES public.shifts(company_id, id);
+ 
+ 
+ --
+@@ -1788,7 +1429,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.pilot_reconciliations
+-    ADD CONSTRAINT fk_pilot_recon_entry_tenant FOREIGN KEY (company_id, production_entry_id) REFERENCES public.production_entries(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_pilot_recon_entry_tenant FOREIGN KEY (company_id, production_entry_id) REFERENCES public.production_entries(company_id, id);
+ 
+ 
+ --
+@@ -1796,7 +1437,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.production_entries
+-    ADD CONSTRAINT fk_prod_entries_batch_tenant FOREIGN KEY (company_id, import_batch_id) REFERENCES public.import_batches(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_prod_entries_batch_tenant FOREIGN KEY (company_id, import_batch_id) REFERENCES public.import_batches(company_id, id);
+ 
+ 
+ --
+@@ -1804,7 +1445,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.production_entries
+-    ADD CONSTRAINT fk_prod_entries_machine_tenant FOREIGN KEY (company_id, machine_id) REFERENCES public.machines(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_prod_entries_machine_tenant FOREIGN KEY (company_id, machine_id) REFERENCES public.machines(company_id, id);
+ 
+ 
+ --
+@@ -1812,7 +1453,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.production_entries
+-    ADD CONSTRAINT fk_prod_entries_part_tenant FOREIGN KEY (company_id, part_id) REFERENCES public.parts(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_prod_entries_part_tenant FOREIGN KEY (company_id, part_id) REFERENCES public.parts(company_id, id);
+ 
+ 
+ --
+@@ -1820,7 +1461,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.production_entries
+-    ADD CONSTRAINT fk_prod_entries_routing_tenant FOREIGN KEY (company_id, routing_operation_id) REFERENCES public.routing_operations(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_prod_entries_routing_tenant FOREIGN KEY (company_id, routing_operation_id) REFERENCES public.routing_operations(company_id, id);
+ 
+ 
+ --
+@@ -1828,7 +1469,7 @@
+ --
+ 
+ ALTER TABLE ONLY public.production_entries
+-    ADD CONSTRAINT fk_prod_entries_shift_tenant FOREIGN KEY (company_id, shift_id) REFERENCES public.shifts(company_id, id) ON DELETE RESTRICT;
++    ADD CONSTRAINT fk_prod_entries_shift_tenant FOREIGN KEY (company_id, shift_id) REFERENCES public.shifts(company_id, id);
+ 
+ 
+ --
+@@ -2240,27 +1881,21 @@
+ --
+ 
+ GRANT USAGE ON SCHEMA public TO costforge_app;
++GRANT USAGE ON SCHEMA public TO costforge_platform;
+ 
+ 
+ --
+ -- Name: TABLE action_items; Type: ACL; Schema: public; Owner: costforge
+---
+-
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.action_items TO costforge_app;
+-
+-
+ --
+--- Name: TABLE alembic_version; Type: ACL; Schema: public; Owner: costforge
+---
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.alembic_version TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.action_items TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE alerts; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.alerts TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.alerts TO costforge_app;
+ 
+ 
+ --
+@@ -2268,186 +1903,193 @@
+ --
+ 
+ GRANT SELECT,INSERT ON TABLE public.audit_logs TO costforge_app;
++GRANT SELECT,INSERT ON TABLE public.audit_logs TO costforge_platform;
+ 
+ 
+ --
+ -- Name: TABLE companies; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.companies TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.companies TO costforge_app;
++GRANT SELECT ON TABLE public.companies TO costforge_platform;
+ 
+ 
+ --
+ -- Name: TABLE company_settings; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.company_settings TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.company_settings TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE costing_results; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.costing_results TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.costing_results TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE customer_prices; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.customer_prices TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.customer_prices TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE customers; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.customers TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.customers TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE cycle_time_standards; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.cycle_time_standards TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.cycle_time_standards TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE downtime_entries; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.downtime_entries TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.downtime_entries TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE eligible_machines; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.eligible_machines TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.eligible_machines TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE import_batches; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.import_batches TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.import_batches TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE import_row_errors; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.import_row_errors TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.import_row_errors TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE machine_rates; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.machine_rates TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.machine_rates TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE machines; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.machines TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.machines TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE parts; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.parts TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.parts TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE permissions; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.permissions TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.permissions TO costforge_app;
++GRANT SELECT ON TABLE public.permissions TO costforge_platform;
+ 
+ 
+ --
+ -- Name: TABLE pilot_reconciliations; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.pilot_reconciliations TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.pilot_reconciliations TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE production_entries; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.production_entries TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.production_entries TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE refresh_tokens; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.refresh_tokens TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.refresh_tokens TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.refresh_tokens TO costforge_platform;
+ 
+ 
+ --
+ -- Name: TABLE role_permissions; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.role_permissions TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.role_permissions TO costforge_app;
++GRANT SELECT ON TABLE public.role_permissions TO costforge_platform;
+ 
+ 
+ --
+ -- Name: TABLE roles; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.roles TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.roles TO costforge_app;
++GRANT SELECT ON TABLE public.roles TO costforge_platform;
+ 
+ 
+ --
+ -- Name: TABLE routing_operations; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.routing_operations TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.routing_operations TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE schema_migrations; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.schema_migrations TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.schema_migrations TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE shifts; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.shifts TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.shifts TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE unallocated_downtime_losses; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.unallocated_downtime_losses TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.unallocated_downtime_losses TO costforge_app;
+ 
+ 
+ --
+ -- Name: TABLE users; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.users TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.users TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.users TO costforge_platform;
+ 
+ 
+ --
+ -- Name: TABLE work_centres; Type: ACL; Schema: public; Owner: costforge
+ --
+ 
+-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.work_centres TO costforge_app;
++GRANT SELECT,INSERT,UPDATE ON TABLE public.work_centres TO costforge_app;
+ 
+ 
+ --
+ -- PostgreSQL database dump complete
+ --
+ 
+-\unrestrict DkziR6Y2JmDiCBu6WThkFSqiM4zyvNaxPr4DamV6VwRQbPnbLDdyTIQg9Fl1iia
++\unrestrict xiUVUyTLtJZjJ6u2QBT2vbUedzAQjtLaHeGV14Bfm3bqiPUPq9qMcXprgtRpcWU
+ 
