@@ -27,6 +27,8 @@ __pycache__/
 *.csv
 *.xlsx
 *.xls
+!templates/**
+!**/templates/**
 data/samples/
 *.egg-info/
 

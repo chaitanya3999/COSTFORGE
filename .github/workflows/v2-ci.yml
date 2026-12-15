@@ -70,7 +70,7 @@ jobs:
       - name: Run plain unit, property, conformance & registry tests
         run: node --test --test-reporter=tap tests/costing.test.ts tests/advisor_and_imports.test.ts tests/production_gates.test.ts tests/registry_and_csrf.test.ts tests/all_routes_registered.test.ts tests/migration_checksum.test.ts
 
-      - name: Run live PostgreSQL integration tests (TAP summary gate: skipped==0, pass>=10)
+      - name: Run live PostgreSQL integration tests (TAP summary gate: skipped==0, pass==13)
         env:
           RUN_PG_TESTS: "1"
         run: |
@@ -84,8 +84,8 @@ jobs:
             echo "ERROR: live PostgreSQL tests had skipped=${SKIPPED:-missing}"
             exit 1
           fi
-          if [ "${PASSED:-0}" -lt 10 ]; then
-            echo "ERROR: expected at least 10 live PostgreSQL tests to pass, got ${PASSED:-0}"
+          if [ "${PASSED:-0}" -ne 13 ]; then
+            echo "ERROR: expected exactly 13 live PostgreSQL tests to pass, got ${PASSED:-0}"
             exit 1
           fi
 

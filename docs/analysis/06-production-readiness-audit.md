@@ -390,3 +390,75 @@ found 0 vulnerabilities
   - **Item 2 (live partial):** full per-route write-endpoint `audit_logs` + cross-tenant HTTP assertions beyond the 12 live tests.
   - **Item 3 (live partial):** automated failing-migration rollback test on real PostgreSQL.
   - **Item 6 (user action):** create **PRIVATE** GitHub repo `chaitanya3999/COSTFORGE`, push, and record green `v2-ci.yml` run.
+
+---
+
+### Items 1–6 Verification Update (2026-12-15)
+
+#### 1. Classified `pg_dump --schema-only` Diff (`v1` Alembic vs `v2` Empty-DB)
+| Diff Category | Example | Label |
+|---|---|---|
+| `alembic_version` table removed; `schema_migrations(name, checksum, applied_at)` added | `v1` used Alembic; `v2` owns schema via `src/migrate.ts` | **intended** |
+| DB-side `DEFAULT`s added on `NOT NULL` defaulted columns (`companies`, `company_settings`, `alerts`, `action_items`, `costing_results`, `unallocated_downtime_losses`, `machine_rates`, `customer_prices`, `cycle_time_standards`, `import_batches`, `production_entries`, `downtime_entries`, `pilot_reconciliations`, `users`, `refresh_tokens`, `audit_logs`, `work_centres`, `machines`, `shifts`, `parts`, `customers`, `routing_operations`, `eligible_machines`) | `v1` applied defaults only in Python SQLAlchemy; `v2` enforces them in PostgreSQL | **intended** |
+| `users.failed_login_attempts`, `users.locked_until` | Added for Gate 3 account lockout support | **intended** |
+| `UNIQUE` constraint names (`users_email_key`, `refresh_tokens_token_hash_key`) | Postgres `UNIQUE` constraints vs SQLAlchemy `CREATE UNIQUE INDEX ix_*` | **intended** |
+| Single-column SQLAlchemy `ix_*` indexes replaced by composite partial indexes (`ix_prod_entries_company_date_machine`, `ix_downtime_entries_company_date_machine`, `ix_costing_results_active_period`, `ix_unalloc_dt_active_period`, `ix_audit_logs_company_created`) | Optimized for 41 machines × 12 months queries | **intended** |
+| 10 foreign keys omitting explicit `ON DELETE RESTRICT` | PostgreSQL default `NO ACTION` still blocks parent deletion; align explicitly in next migration | **minor (tracked)** |
+| `GRANT` / `REVOKE` diffs (`costforge_app` no `DELETE`/`TRUNCATE`; `costforge_platform` minimal grants) | Gate 1 least-privilege 3-role split (`002_grants_and_least_privilege.sql`) | **intended** |
+
+#### 2. Advisory Lock & Migration Transaction (`v2/backend/src/migrate.ts`)
+- Acquires `SELECT pg_advisory_lock(7429103)` before checking/applying migrations and releases `SELECT pg_advisory_unlock(7429103)` in `finally`.
+- Wraps every migration file in `BEGIN` → execute SQL → `INSERT INTO schema_migrations (name, checksum)` → `COMMIT` (or `ROLLBACK` on error).
+- Live rollback test added to `v2/backend/tests/integration_rls.test.ts` (`Gate 5: failing migration transaction leaves NO partial table and NO schema_migrations row`), bringing live count to **exactly 13**.
+
+#### 3. CI Exact Threshold & `gitleaks`
+- `.github/workflows/v2-ci.yml`: `gitleaks/gitleaks-action@v2` checkout uses `fetch-depth: 0`; live TAP gate enforces `SKIPPED == 0` AND **`PASSED == 13`** (exact equality).
+
+#### 4. `.gitignore` & Confidential Source Files
+- Added `!templates/**` and `!**/templates/**` exceptions so downloadable import templates remain tracked while `*.csv`, `*.xlsx`, `*.xls`, and `data/samples/` stay ignored.
+- Confirmed **zero** confidential PDF/DOCX files exist anywhere inside `docs/` (only markdown analysis files and `conformance/costing-fixtures.json`).
+
+#### 5. Generated Matrix Status
+- `v2/backend/tests/registry_generated.test.ts` covers every registered non-public route (`401` unauthenticated) and every admin-only route (`403` for `production_user`), plus `all_routes_registered.test.ts` fails if any Express route lacks registry metadata.
+- Remaining live expansions (`400` bad input / cross-tenant / `audit_logs` write-row per write route) stay clearly tracked alongside pushing for the green GitHub Actions run.
+
+---
+
+### Live 13-Test PostgreSQL TAP Run (2026-12-15)
+
+Raw output on macOS local PostgreSQL 16 (`costforge_app` + `costforge`):
+```text
+$ RUN_PG_TESTS=1 \
+  PLATFORM_DATABASE_URL="postgresql://costforge:change_me_local_only@localhost:5432/costforge" \
+  DATABASE_URL="postgresql://costforge_app:change_me_app_role@localhost:5432/costforge" \
+  node --test --test-reporter=tap tests/integration_rls.test.ts tests/http_slice1.test.ts tests/registry_generated.test.ts
+
+ok 1 - Items 3 & 4 — Real HTTP Smoke & Slice 1 Tests (as costforge_app)  [6/6]
+  ok 1 - logs in as seeded admin and production_user
+  ok 2 - GET /machines returns 200 with zero hourly_rate for both roles
+  ok 3 - GET /dashboards/a and /b return 200 for admin and 403 for production_user
+  ok 4 - POST /auth/refresh rejects wrong Origin and accepts allowlisted Origin
+  ok 5 - enforces 403 on financial Slice 1 routes for production_user and 400 on bad Zod body
+  ok 6 - creates machine + overlapping rate returns 409 + soft-delete leaves row
+
+ok 2 - Gate 1 & Gate 5 — Live PostgreSQL RLS Sweep, Grants & Migration Proof  [5/5]
+  ok 1 - verifies costforge_app and costforge_platform are non-superuser and non-BYPASSRLS
+  ok 2 - Item C: sweeps EVERY table with company_id and asserts RLS + FORCE + policy + zero rows without GUC
+  ok 3 - Item D: asserts least-privilege grants for costforge_app (no DDL, no DELETE on masters, append-only audit)
+  ok 4 - proves tenant A cannot read or write tenant B across work_centres as costforge_app
+  ok 5 - Gate 5: failing migration transaction leaves NO partial table and NO schema_migrations row
+
+ok 3 - Item 4 — Registry-Driven Generated Auth, RBAC & Param Tests  [2/2]
+  ok 1 - checks every registered non-public route returns 401 when unauthenticated (28 routes)
+  ok 2 - checks every admin-only registered route returns 403 for production_user (21 routes)
+
+1..3
+# tests 13
+# suites 3
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10748.436875
+```

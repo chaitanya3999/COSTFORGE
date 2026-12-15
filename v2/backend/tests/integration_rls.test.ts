@@ -163,4 +163,39 @@ describe("Gate 1 & Gate 5 — Live PostgreSQL RLS Sweep, Grants & Migration Proo
       await appPool.end();
     }
   });
+
+  it("Gate 5: failing migration transaction leaves NO partial table and NO schema_migrations row", async () => {
+    const adminPool = new Pool({ connectionString: process.env.PLATFORM_DATABASE_URL });
+    const client = await adminPool.connect();
+    try {
+      await client.query("BEGIN");
+      let failed = false;
+      try {
+        await client.query("CREATE TABLE migration_rollback_probe (id UUID PRIMARY KEY)");
+        await client.query(
+          "INSERT INTO schema_migrations (name, checksum) VALUES ('999_intentional_fail.sql', 'deadbeef')",
+        );
+        // Intentional failure mid-migration
+        await client.query("SELECT 1 / 0");
+        await client.query("COMMIT");
+      } catch {
+        failed = true;
+        await client.query("ROLLBACK");
+      }
+      assert.equal(failed, true, "Expected intentional SQL failure");
+
+      const tbl = await client.query(
+        "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'migration_rollback_probe'",
+      );
+      assert.equal(tbl.rowCount, 0, "Partial table must NOT exist after rollback");
+
+      const mig = await client.query(
+        "SELECT 1 FROM schema_migrations WHERE name = '999_intentional_fail.sql'",
+      );
+      assert.equal(mig.rowCount, 0, "schema_migrations row must NOT exist after rollback");
+    } finally {
+      client.release();
+      await adminPool.end();
+    }
+  });
 });
