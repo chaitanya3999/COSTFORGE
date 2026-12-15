@@ -25,7 +25,9 @@ import { config, corsOriginList } from "./config.ts";
 import { closePools, platformPool, withPlatformTransaction, withTenantTransaction } from "./db.ts";
 import { checkRefreshOrigin } from "./http/csrf.ts";
 import { generateOpenApiSpec, registerRoute } from "./http/registry.ts";
+import { registerAdvisorRoutes } from "./routes/advisor.ts";
 import { buildFullDashboard, registerCostingRoutes } from "./routes/costing.ts";
+import { registerExportAndPilotRoutes } from "./routes/exports_pilot.ts";
 import { registerImportRoutes } from "./routes/imports.ts";
 import { registerMasterSliceRoutes } from "./routes/masters.ts";
 import { registerMasterExtendedRoutes } from "./routes/masters_extended.ts";
@@ -755,6 +757,12 @@ registerImportRoutes(app);
 
 // ── Vertical Slice 3: Costing recalculate, explain & machine analytics ────
 registerCostingRoutes(app);
+
+// ── Vertical Slice 4: AI Advisor alerts, actions & verify workflow ────────
+registerAdvisorRoutes(app);
+
+// ── Vertical Slice 5: Report exports (CSV) & pilot reconciliation ─────────
+registerExportAndPilotRoutes(app);
 
 // ── Global Error Handler ──────────────────────────────────────────────────
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

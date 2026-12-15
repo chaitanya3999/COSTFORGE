@@ -81,7 +81,7 @@ describe("Imports & Dashboards A/B — Loading, Empty, Error, 403 & Disabled Mis
     await waitFor(() => expect(screen.getByText(/Import history unavailable/i)).toBeInTheDocument());
   });
 
-  it("CostDashboardPage (A) shows empty chart state and disables missing Export (Slice 5) button", async () => {
+  it("CostDashboardPage (A) shows empty chart state and enabled Export CSV button", async () => {
     mockUseAuth.mockReturnValue(adminUser);
     mockApiRequest.mockImplementation((path: string) => {
       if (path.startsWith("/dashboards/a")) return Promise.resolve(emptyDashboard);
@@ -96,7 +96,7 @@ describe("Imports & Dashboards A/B — Loading, Empty, Error, 403 & Disabled Mis
     );
 
     await waitFor(() => expect(screen.getByText(/No cycle-time bars yet/i)).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: /Export \(Slice 5\)/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Export CSV/i })).toBeEnabled();
   });
 
   it("CostDashboardPage (B) renders 403 error state for forbidden access", async () => {

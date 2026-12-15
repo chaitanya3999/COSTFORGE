@@ -226,7 +226,7 @@ export function ImportsPage() {
           </div>
           <div className="flex-1 min-w-[220px]">
             <label className="mb-1 block text-xs font-medium" htmlFor="imp-file">
-              CSV File
+              CSV File <span className="font-normal text-amber-600 dark:text-amber-400">(CSV only for now — XLSX/XLS rejected)</span>
             </label>
             <input
               id="imp-file"

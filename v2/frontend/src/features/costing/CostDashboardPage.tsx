@@ -20,7 +20,7 @@ import {
   MetricCard,
   StatusBadge,
 } from "../../components/common/Primitives";
-import { apiRequest } from "../../services/apiClient";
+import { apiRequest, getAccessToken, getApiBaseUrl } from "../../services/apiClient";
 import { formatINR, formatPct, formatQty } from "../../utils/format";
 
 interface DashboardKPIs {
@@ -205,6 +205,30 @@ export function CostDashboardPage({ mode }: { mode: "a" | "b" }) {
     : [];
   const maxDriver = Math.max(1, ...drivers.map((d) => d.value));
 
+  const handleExportCsv = async () => {
+    setError(null);
+    try {
+      const token = getAccessToken();
+      const url = `${getApiBaseUrl()}/reports/export?view=${mode}&date_from=${encodeURIComponent(
+        dateFrom,
+      )}&date_to=${encodeURIComponent(dateTo)}`;
+      const res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(`Export failed (${res.status})`);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = `costforge_dashboard_${mode}_${dateFrom}_${dateTo}.csv`;
+      a.click();
+      URL.revokeObjectURL(objUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to export CSV");
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -259,11 +283,10 @@ export function CostDashboardPage({ mode }: { mode: "a" | "b" }) {
           </button>
           <button
             type="button"
-            disabled
-            title="CSV report export (/api/v1/reports/export) is not available yet (Vertical Slice 5)."
-            className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg bg-slate-300 px-3 py-1.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+            onClick={() => void handleExportCsv()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700"
           >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export (Slice 5)
+            <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export CSV
           </button>
         </div>
       </div>

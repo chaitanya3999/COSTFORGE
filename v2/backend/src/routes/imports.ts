@@ -166,7 +166,10 @@ function parseCsvBuffer(buf: Buffer): { headers: string[]; rows: ParsedCsvRow[] 
   const rows: ParsedCsvRow[] = [];
   for (let i = 1; i < lines.length; i += 1) {
     if (rows.length >= config.MAX_IMPORT_ROWS) {
-      throw new Error(`Import exceeds maximum row limit of ${config.MAX_IMPORT_ROWS}.`);
+      throw Object.assign(
+        new Error(`Import exceeds maximum row limit of ${config.MAX_IMPORT_ROWS}.`),
+        { statusCode: 400 },
+      );
     }
     const vals = parseCsvLine(lines[i]!);
     const data: Record<string, string> = {};
@@ -240,6 +243,15 @@ export function registerImportRoutes(app: Express): void {
     requestId: string | undefined,
     actor: NonNullable<Express.Request["user"]>,
   ) {
+    const lowerName = file.originalname.toLowerCase();
+    const isZip = file.buffer.length >= 4 && file.buffer[0] === 0x50 && file.buffer[1] === 0x4b && file.buffer[2] === 0x03 && file.buffer[3] === 0x04;
+    const isOle = file.buffer.length >= 4 && file.buffer[0] === 0xd0 && file.buffer[1] === 0xcf && file.buffer[2] === 0x11 && file.buffer[3] === 0xe0;
+    if (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls") || isZip || isOle) {
+      throw Object.assign(
+        new Error("XLSX/XLS uploads are not supported yet. Please export as UTF-8 CSV and upload the .csv file."),
+        { statusCode: 400 },
+      );
+    }
     const fileHash = crypto.createHash("sha256").update(file.buffer).digest("hex");
     const parsed = parseCsvBuffer(file.buffer);
     const required =
