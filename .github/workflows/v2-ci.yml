@@ -68,14 +68,14 @@ jobs:
         run: npx tsx src/migrate.ts
 
       - name: Run plain unit, property, conformance & registry tests
-        run: node --test --test-reporter=tap tests/costing.test.ts tests/advisor_and_imports.test.ts tests/production_gates.test.ts tests/registry_and_csrf.test.ts tests/all_routes_registered.test.ts tests/migration_checksum.test.ts
+        run: node --test --test-reporter=tap tests/costing.test.ts tests/advisor_and_imports.test.ts tests/production_gates.test.ts tests/registry_and_csrf.test.ts tests/all_routes_registered.test.ts tests/migration_checksum.test.ts tests/xlsx_guard.test.ts
 
-      - name: Run live PostgreSQL integration tests (TAP summary gate: skipped==0, pass==16)
+      - name: Run live PostgreSQL integration tests (TAP summary gate: skipped==0, pass==22)
         env:
           RUN_PG_TESTS: "1"
         run: |
           set -o pipefail
-          TAP="$(node --test --test-reporter=tap tests/integration_rls.test.ts tests/http_slice1.test.ts tests/registry_generated.test.ts tests/golden_e2e.test.ts)"
+          TAP="$(node --test --test-reporter=tap tests/integration_rls.test.ts tests/http_slice1.test.ts tests/registry_generated.test.ts tests/golden_e2e.test.ts tests/imports_regression.test.ts)"
           echo "$TAP"
           SKIPPED="$(echo "$TAP" | awk '/^# skipped /{print $3}' | tail -n 1)"
           PASSED="$(echo "$TAP" | awk '/^# pass /{print $3}' | tail -n 1)"
@@ -84,8 +84,8 @@ jobs:
             echo "ERROR: live PostgreSQL tests had skipped=${SKIPPED:-missing}"
             exit 1
           fi
-          if [ "${PASSED:-0}" -ne 16 ]; then
-            echo "ERROR: expected exactly 16 live PostgreSQL tests to pass, got ${PASSED:-0}"
+          if [ "${PASSED:-0}" -ne 22 ]; then
+            echo "ERROR: expected exactly 22 live PostgreSQL tests to pass, got ${PASSED:-0}"
             exit 1
           fi
 

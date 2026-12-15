@@ -261,6 +261,12 @@ export function registerImportRoutes(app: Express): void {
         { statusCode: 400 },
       );
     }
+    if (file.buffer.includes(0x00)) {
+      throw Object.assign(
+        new Error("INVALID_FILE_SIGNATURE: CSV file contains null bytes and was rejected."),
+        { statusCode: 400 },
+      );
+    }
     const fileHash = crypto.createHash("sha256").update(file.buffer).digest("hex");
     const parsed = parseCsvBuffer(file.buffer);
     const required =
