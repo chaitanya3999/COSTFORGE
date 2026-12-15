@@ -369,3 +369,24 @@ found 0 vulnerabilities
 | 4 | Registry-driven generated auth/RBAC tests (`registry_generated.test.ts`) + specific overlap/soft-delete/audit tests | **PASS (code)** — pending live `RUN_PG_TESTS=1` execution |
 | 5 | Full schema diff + advisory lock + transaction proof | **PASS** — documented verbatim in audit doc |
 | 6 | Route-parity checklist + `costing-fixtures.json` consumed by **both** `v1` (33/33) and `v2` (26/26) | **PASS** |
+
+---
+
+### Hardening Update: TAP Gate, Gitleaks, `--rebaseline` Safety & Side-by-Side Counts (2026-12-15)
+
+- **Plain-mode vs Live-mode counts side by side:**
+  - Plain offline suite (6 files, zero DB): **`27 / 27 PASS`, `# skipped 0`** (`costing.test.ts`, `advisor_and_imports.test.ts`, `production_gates.test.ts`, `registry_and_csrf.test.ts`, `all_routes_registered.test.ts`, `migration_checksum.test.ts`).
+  - Live PostgreSQL suite (`RUN_PG_TESTS=1`, 3 files): **`12` tests total** (`integration_rls.test.ts`: 4, `http_slice1.test.ts`: 6, `registry_generated.test.ts`: 2).
+  - *Why plain mode earlier showed 26 before adding 1 new test:* the 3 live-PG files are gated behind `RUN_PG_TESTS=1` and excluded from the plain CI command.
+- **`.github/workflows/v2-ci.yml`:**
+  - Replaced `# SKIP` grep with **`--test-reporter=tap`** parsing exact `# skipped 0` AND `# pass >= 10`.
+  - Added **`gitleaks/gitleaks-action@v2`** secret-scanning job.
+- **`.gitignore`:** added sample/spreadsheet exclusions (`*.csv`, `*.xlsx`, `*.xls`, `data/samples/`, `*.egg-info/`).
+- **`--rebaseline` safety (`v2/backend/src/migrate.ts`):** refuses `NODE_ENV=production`, requires explicit `--confirm-rebaseline`, and requires `--migration <file.sql>`. Verified in `migration_checksum.test.ts`.
+- **Both `v1` and `v2` consume `docs/conformance/costing-fixtures.json`:**
+  - `v1`: `v1/backend/tests/test_conformance.py` (`Ran 33 tests in 0.009s — OK`).
+  - `v2`: `v2/backend/tests/production_gates.test.ts` (`Gate 0 — Shared Conformance Fixtures`, included in `27 / 27 PASS`).
+- **Remaining honest `FAIL (pending live run)` items:**
+  - **Item 2 (live partial):** full per-route write-endpoint `audit_logs` + cross-tenant HTTP assertions beyond the 12 live tests.
+  - **Item 3 (live partial):** automated failing-migration rollback test on real PostgreSQL.
+  - **Item 6 (user action):** create **PRIVATE** GitHub repo `chaitanya3999/COSTFORGE`, push, and record green `v2-ci.yml` run.

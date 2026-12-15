@@ -73,7 +73,31 @@ async function provisionRoles(client: import("pg").PoolClient): Promise<void> {
   );
 }
 
-export async function runMigrations(opts: { rebaseline?: boolean } = {}): Promise<string[]> {
+export interface RebaselineOptions {
+  rebaseline?: boolean;
+  confirmRebaseline?: boolean;
+  migrations?: string[];
+}
+
+export function validateRebaselineArgs(
+  opts: RebaselineOptions,
+  nodeEnv: string = process.env.NODE_ENV ?? "development",
+): void {
+  if (!opts.rebaseline) return;
+  if (nodeEnv === "production") {
+    throw new Error("REFUSED: --rebaseline is strictly forbidden when NODE_ENV=production.");
+  }
+  if (!opts.confirmRebaseline) {
+    throw new Error("REFUSED: --rebaseline requires explicit --confirm-rebaseline flag.");
+  }
+  if (!opts.migrations || opts.migrations.length === 0) {
+    throw new Error("REFUSED: --rebaseline requires naming migration(s) via --migration <file.sql>.");
+  }
+}
+
+export async function runMigrations(opts: RebaselineOptions = {}): Promise<string[]> {
+  validateRebaselineArgs(opts);
+  const targetSet = new Set(opts.migrations ?? []);
   const client = await platformPool.connect();
   const applied: string[] = [];
   try {
@@ -103,7 +127,7 @@ export async function runMigrations(opts: { rebaseline?: boolean } = {}): Promis
       if (existing.rowCount && existing.rowCount > 0) {
         const stored = existing.rows[0]!.checksum;
         if (stored !== checksum) {
-          if (opts.rebaseline) {
+          if (opts.rebaseline && targetSet.has(file)) {
             await client.query("BEGIN");
             try {
               await client.query(
@@ -151,8 +175,16 @@ export async function runMigrations(opts: { rebaseline?: boolean } = {}): Promis
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const rebaseline = process.argv.includes("--rebaseline");
-  runMigrations({ rebaseline })
+  const args = process.argv.slice(2);
+  const rebaseline = args.includes("--rebaseline");
+  const confirmRebaseline = args.includes("--confirm-rebaseline");
+  const migrations: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--migration" && args[i + 1]) {
+      migrations.push(args[i + 1]!);
+    }
+  }
+  runMigrations({ rebaseline, confirmRebaseline, migrations })
     .then(async (applied) => {
       console.log(`Migrations complete (${applied.length} newly applied).`);
       await closePools();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { verifyMigrationChecksum } from "../src/migrate.ts";
+import { validateRebaselineArgs, verifyMigrationChecksum } from "../src/migrate.ts";
 
 describe("Gate 5 — Migration Checksum Drift Protection", () => {
   it("passes when applied migration content matches stored SHA-256 checksum", () => {
@@ -37,6 +37,35 @@ describe("Gate 5 — Migration Checksum Drift Protection", () => {
     assert.throws(
       () => verifyMigrationChecksum("001_schema_and_security.sql", "legacy", "SELECT 1;"),
       /MIGRATION CHECKSUM DRIFT/,
+    );
+  });
+
+  it("refuses --rebaseline in production, without confirm flag, or without named migration", () => {
+    assert.throws(
+      () =>
+        validateRebaselineArgs(
+          { rebaseline: true, confirmRebaseline: true, migrations: ["001_schema_and_security.sql"] },
+          "production",
+        ),
+      /strictly forbidden when NODE_ENV=production/,
+    );
+    assert.throws(
+      () =>
+        validateRebaselineArgs(
+          { rebaseline: true, confirmRebaseline: false, migrations: ["001_schema_and_security.sql"] },
+          "development",
+        ),
+      /--confirm-rebaseline/,
+    );
+    assert.throws(
+      () => validateRebaselineArgs({ rebaseline: true, confirmRebaseline: true, migrations: [] }, "development"),
+      /--migration/,
+    );
+    assert.doesNotThrow(() =>
+      validateRebaselineArgs(
+        { rebaseline: true, confirmRebaseline: true, migrations: ["001_schema_and_security.sql"] },
+        "development",
+      ),
     );
   });
 });

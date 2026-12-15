@@ -23,6 +23,13 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
+# Sample / plant data files (never commit real or uploaded spreadsheets)
+*.csv
+*.xlsx
+*.xls
+data/samples/
+*.egg-info/
+
 # OS & backups
 .DS_Store
 backups/
