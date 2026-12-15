@@ -60,8 +60,8 @@ describe("Step 1 — Live PostgreSQL Import Guard Regression Tests", { skip: !EN
       [companyId],
     );
     await adminPool.query(
-      `INSERT INTO users (id, company_id, email, name, password_hash, role, is_active)
-       VALUES (gen_random_uuid(), $1, $2, 'Reg Admin', $3, 'company_admin', true)`,
+      `INSERT INTO users (id, company_id, email, name, password_hash, role_id, is_active)
+       VALUES (gen_random_uuid(), $1, $2, 'Reg Admin', $3, (SELECT id FROM roles WHERE code = 'company_admin' LIMIT 1), true)`,
       [companyId, email, pwHash],
     );
     const wc = crypto.randomUUID();

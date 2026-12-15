@@ -9,7 +9,9 @@ import type { Express } from "express";
 import multer from "multer";
 import { z } from "zod";
 
+import { readSheet } from "read-excel-file/node";
 import { writeAuditLog } from "../audit/service.ts";
+import { validateXlsxStructure } from "../imports/xlsx_guard.ts";
 import {
   ROLE_COMPANY_ADMIN,
   ROLE_PRODUCTION_USER,
@@ -206,6 +208,47 @@ function parseOptionalMinutesToSeconds(raw: string, label: string): number | nul
   return Math.round(n * 60);
 }
 
+async function parseXlsxBuffer(buf: Buffer): Promise<{ headers: string[]; rows: ParsedCsvRow[] }> {
+  try {
+    validateXlsxStructure(buf);
+  } catch (err) {
+    throw Object.assign(new Error(err instanceof Error ? err.message : "INVALID_XLSX_STRUCTURE"), {
+      statusCode: 400,
+    });
+  }
+  const sheetRows = await readSheet(buf);
+  if (sheetRows.length === 0) {
+    throw Object.assign(new Error("XLSX first worksheet is empty."), { statusCode: 400 });
+  }
+  const rawHeaders = sheetRows[0] ?? [];
+  const headers = rawHeaders.map((h) => String(h ?? "").trim().toLowerCase());
+  const rows: ParsedCsvRow[] = [];
+  for (let i = 1; i < sheetRows.length; i += 1) {
+    if (rows.length >= config.MAX_IMPORT_ROWS) {
+      throw Object.assign(
+        new Error(`Import exceeds maximum row limit of ${config.MAX_IMPORT_ROWS}.`),
+        { statusCode: 400 },
+      );
+    }
+    const vals = sheetRows[i] ?? [];
+    const data: Record<string, string> = {};
+    let hasValue = false;
+    for (let c = 0; c < headers.length; c += 1) {
+      const cell = vals[c];
+      let text = "";
+      if (cell instanceof Date) {
+        text = cell.toISOString().slice(0, 10);
+      } else if (cell !== null && cell !== undefined) {
+        text = String(cell).trim();
+      }
+      if (text) hasValue = true;
+      data[headers[c]!] = text;
+    }
+    if (hasValue) rows.push({ rowNumber: i + 1, data });
+  }
+  return { headers, rows };
+}
+
 function normalizeTime(raw: string): string {
   const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(raw.trim());
   if (!m) throw new Error(`Invalid time '${raw}'. Use HH:MM or HH:MM:SS.`);
@@ -255,20 +298,21 @@ export function registerImportRoutes(app: Express): void {
     const lowerName = file.originalname.toLowerCase();
     const isZip = file.buffer.length >= 4 && file.buffer[0] === 0x50 && file.buffer[1] === 0x4b && file.buffer[2] === 0x03 && file.buffer[3] === 0x04;
     const isOle = file.buffer.length >= 4 && file.buffer[0] === 0xd0 && file.buffer[1] === 0xcf && file.buffer[2] === 0x11 && file.buffer[3] === 0xe0;
-    if (lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls") || isZip || isOle) {
+    if (lowerName.endsWith(".xls") || isOle) {
       throw Object.assign(
-        new Error("XLSX/XLS uploads are not supported yet. Please export as UTF-8 CSV and upload the .csv file."),
+        new Error("Legacy .xls files are not supported. Please save as .xlsx or UTF-8 .csv and re-upload."),
         { statusCode: 400 },
       );
     }
-    if (file.buffer.includes(0x00)) {
+    const isXlsx = lowerName.endsWith(".xlsx") || isZip;
+    if (!isXlsx && file.buffer.includes(0x00)) {
       throw Object.assign(
         new Error("INVALID_FILE_SIGNATURE: CSV file contains null bytes and was rejected."),
         { statusCode: 400 },
       );
     }
     const fileHash = crypto.createHash("sha256").update(file.buffer).digest("hex");
-    const parsed = parseCsvBuffer(file.buffer);
+    const parsed = isXlsx ? await parseXlsxBuffer(file.buffer) : parseCsvBuffer(file.buffer);
     const required =
       importType === "production"
         ? ["production_date", "shift_code", "machine_code", "part_code", "setup_code", "run_start", "run_end", "total_produced_qty", "accepted_qty", "rejected_qty"]

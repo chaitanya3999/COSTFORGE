@@ -226,12 +226,12 @@ export function ImportsPage() {
           </div>
           <div className="flex-1 min-w-[220px]">
             <label className="mb-1 block text-xs font-medium" htmlFor="imp-file">
-              CSV File <span className="font-normal text-amber-600 dark:text-amber-400">(CSV only for now — XLSX/XLS rejected)</span>
+              CSV / XLSX File <span className="font-normal text-slate-500">(legacy .xls rejected)</span>
             </label>
             <input
               id="imp-file"
               type="file"
-              accept=".csv,text/csv"
+              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
             />
