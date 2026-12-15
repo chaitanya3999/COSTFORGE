@@ -1,0 +1,79 @@
+name: CostForge v2 CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: costforge
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: costforge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U costforge -d costforge_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    defaults:
+      run:
+        working-directory: v2/backend
+
+    env:
+      NODE_ENV: test
+      PLATFORM_DATABASE_URL: postgresql://costforge:ci_password@localhost:5432/costforge_test
+      DATABASE_URL: postgresql://costforge_app:change_me_app_role@localhost:5432/costforge_test
+      APP_ROLE_PASSWORD: change_me_app_role
+      PLATFORM_ROLE_PASSWORD: change_me_platform_role
+      JWT_SECRET_KEY: ci-only-secret-key-not-for-production-use-0123456789abcdef
+      COOKIE_SECURE: "false"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: v2/backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript strict check
+        run: npx tsc --noEmit
+
+      - name: Build schema from empty PostgreSQL DB (Gate 5)
+        run: npx tsx src/migrate.ts
+
+      - name: Run plain unit, property, conformance & registry tests
+        run: node --test tests/costing.test.ts tests/advisor_and_imports.test.ts tests/production_gates.test.ts tests/registry_and_csrf.test.ts tests/all_routes_registered.test.ts tests/migration_checksum.test.ts
+
+      - name: Run live PostgreSQL integration tests (fail if any skipped or count is zero)
+        env:
+          RUN_PG_TESTS: "1"
+        run: |
+          OUTPUT="$(node --test tests/integration_rls.test.ts tests/http_slice1.test.ts tests/registry_generated.test.ts)"
+          echo "$OUTPUT"
+          if echo "$OUTPUT" | grep -q "# SKIP"; then
+            echo "ERROR: live test suite was skipped!"
+            exit 1
+          fi
+          PASS_COUNT="$(echo "$OUTPUT" | awk '/^ℹ pass /{print $3}')"
+          if [ "${PASS_COUNT:-0}" -eq 0 ]; then
+            echo "ERROR: live test count is zero!"
+            exit 1
+          fi
+
+      - name: Dependency audit (fail at high severity)
+        run: npm audit --audit-level=high

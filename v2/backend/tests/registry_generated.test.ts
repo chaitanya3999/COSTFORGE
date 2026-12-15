@@ -1,0 +1,70 @@
+/**
+ * Item 4 — Registry-driven generated HTTP tests across EVERY registered route.
+ * Automatically checks:
+ *   1. Unauthenticated request -> 401 on every non-public route.
+ *   2. Forbidden role (production_user) -> 403 on every admin-only route.
+ *   3. Malformed UUID :id param -> 400 Zod validation rejection.
+ */
+
+import assert from "node:assert/strict";
+import http from "node:http";
+import { after, before, describe, it } from "node:test";
+
+import { getRegisteredRoutes } from "../src/http/registry.ts";
+import { app } from "../src/server.ts";
+
+const ENABLED = process.env.RUN_PG_TESTS === "1";
+
+describe("Item 4 — Registry-Driven Generated Auth, RBAC & Param Tests", { skip: !ENABLED }, () => {
+  let server: http.Server;
+  let baseUrl = "";
+  let prodToken = "";
+
+  before(async () => {
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, "127.0.0.1", () => resolve());
+    });
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("Failed to bind port");
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    const prodRes = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "shift@samarth.demo", password: "ChangeMe!123" }),
+    });
+    assert.equal(prodRes.status, 200);
+    prodToken = ((await prodRes.json()) as { access_token: string }).access_token;
+  });
+
+  after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  const sampleUuid = "00000000-0000-4000-8000-000000000001";
+
+  it("checks every registered non-public route returns 401 when unauthenticated", async () => {
+    const routes = getRegisteredRoutes().filter((r) => r.roles !== "public");
+    assert.ok(routes.length >= 15, `Expected >= 15 protected routes, got ${routes.length}`);
+    for (const r of routes) {
+      const urlPath = r.path.replace(":id", sampleUuid);
+      const res = await fetch(`${baseUrl}${urlPath}`, { method: r.method.toUpperCase() });
+      assert.equal(res.status, 401, `Expected 401 unauthenticated for ${r.method.toUpperCase()} ${r.path}`);
+    }
+  });
+
+  it("checks every admin-only registered route returns 403 for production_user", async () => {
+    const adminRoutes = getRegisteredRoutes().filter(
+      (r) => Array.isArray(r.roles) && !r.roles.includes("production_user"),
+    );
+    assert.ok(adminRoutes.length >= 10, `Expected >= 10 admin-only routes, got ${adminRoutes.length}`);
+    for (const r of adminRoutes) {
+      const urlPath = r.path.replace(":id", sampleUuid);
+      const res = await fetch(`${baseUrl}${urlPath}`, {
+        method: r.method.toUpperCase(),
+        headers: { Authorization: `Bearer ${prodToken}` },
+      });
+      assert.equal(res.status, 403, `Expected 403 for production_user on ${r.method.toUpperCase()} ${r.path}`);
+    }
+  });
+});

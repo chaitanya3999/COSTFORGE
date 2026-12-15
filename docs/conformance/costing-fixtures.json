@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0",
+  "description": "Shared conformance test fixtures that both v1 (Python Decimal) and v2 (Node.js BigInt Dec) engines must pass identically.",
+  "cases": [
+    {
+      "name": "golden_two_setup_pdf_p3",
+      "rates": [
+        { "id": "r-cnc", "machine_id": "m-cnc", "hourly_rate": "600", "effective_from": "2026-01-01", "includes_downtime_allowance": false },
+        { "id": "r-vmc", "machine_id": "m-vmc", "hourly_rate": "480", "effective_from": "2026-01-01", "includes_downtime_allowance": false }
+      ],
+      "standards": [
+        { "id": "s-cnc", "routing_operation_id": "op-cnc", "standard_cycle_seconds": 60, "effective_from": "2026-01-01" },
+        { "id": "s-vmc", "routing_operation_id": "op-vmc", "standard_cycle_seconds": 90, "effective_from": "2026-01-01" }
+      ],
+      "runs": [
+        { "entry_id": "e-cnc", "production_date": "2026-12-14", "shift_id": "sh-a", "machine_id": "m-cnc", "part_id": "p-1", "routing_operation_id": "op-cnc", "elapsed_seconds": 72, "productive_seconds": 72, "total_produced_qty": 1, "accepted_qty": 1, "rejected_qty": 0 },
+        { "entry_id": "e-vmc", "production_date": "2026-12-14", "shift_id": "sh-a", "machine_id": "m-vmc", "part_id": "p-1", "routing_operation_id": "op-vmc", "elapsed_seconds": 100, "productive_seconds": 100, "total_produced_qty": 1, "accepted_qty": 1, "rejected_qty": 0 }
+      ],
+      "selling_price_excl_gst": "24.00",
+      "expected": {
+        "total_standard_cost_per_piece": "22.00",
+        "saleable_cost_per_piece_direct": "25.33",
+        "profit_loss_direct": "-1.33",
+        "machine_cost_margin_pct_direct": "-5.56"
+      }
+    },
+    {
+      "name": "multi_setup_reject_flow_27_41",
+      "selling_price_excl_gst": "24.00",
+      "expected": {
+        "final_accepted_qty": 90,
+        "revenue": "2160.00",
+        "total_batch_cost_direct": "2466.67",
+        "saleable_cost_per_piece_direct": "27.41",
+        "yield_chained_saleable_cost_per_piece": "27.41",
+        "profit_loss_direct": "-306.67"
+      }
+    },
+    {
+      "name": "largest_remainder_three_way_split_100",
+      "total_amount": "100.00",
+      "weights": ["1", "1", "1"],
+      "expected_shares": ["33.34", "33.33", "33.33"]
+    },
+    {
+      "name": "rounding_modes_10_005",
+      "input": "10.005",
+      "decimal_places": 2,
+      "expected_half_up": "10.01",
+      "expected_half_even": "10.00"
+    }
+  ]
+}
