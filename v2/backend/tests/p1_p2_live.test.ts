@@ -7,13 +7,18 @@
  */
 
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import http from "node:http";
 import { after, before, describe, it } from "node:test";
 
 import { Pool } from "pg";
 import { app } from "../src/server.ts";
-import { cleanupTestTenant, createTestTenant, createTestUser, loginTestUser } from "./helpers/live_fixtures.ts";
+import {
+  apiPost,
+  cleanupTestTenant,
+  createTestTenant,
+  createTestUser,
+  loginTestUser,
+} from "./helpers/live_fixtures.ts";
 
 const ENABLED = process.env.RUN_PG_TESTS === "1";
 
@@ -42,19 +47,6 @@ describe("P1/P2/Slice 4-5 — Live PostgreSQL Write Route Behaviour Tests", { sk
     const adminB = await createTestUser(adminPool, companyB, "company_admin");
     prodUserAId = prodA.id;
 
-    const wc = crypto.randomUUID();
-    machineId = crypto.randomUUID();
-    shiftId = crypto.randomUUID();
-    const cust = crypto.randomUUID();
-    partId = crypto.randomUUID();
-    routingId = crypto.randomUUID();
-    await adminPool.query("INSERT INTO work_centres (id,company_id,code,name) VALUES ($1,$2,'CNC','CNC')", [wc, companyA]);
-    await adminPool.query("INSERT INTO machines (id,company_id,work_centre_id,code,name,status,active_from) VALUES ($1,$2,$3,'M1','M1','active','2026-01-01')", [machineId, companyA, wc]);
-    await adminPool.query("INSERT INTO shifts (id,company_id,code,name,start_time,end_time,break_minutes,nominal_minutes) VALUES ($1,$2,'A','Shift A','06:00','14:00',0,480)", [shiftId, companyA]);
-    await adminPool.query("INSERT INTO customers (id,company_id,code,name) VALUES ($1,$2,'C1','Cust')", [cust, companyA]);
-    await adminPool.query("INSERT INTO parts (id,company_id,customer_id,code,name,unit_of_measure) VALUES ($1,$2,$3,'P1','Part','pcs')", [partId, companyA, cust]);
-    await adminPool.query("INSERT INTO routing_operations (id,company_id,part_id,work_centre_id,sequence,setup_code,setup_name,revision,effective_from) VALUES ($1,$2,$3,$4,1,'S1','S1',1,'2026-01-01')", [routingId, companyA, partId, wc]);
-
     await new Promise<void>((resolve) => {
       server = app.listen(0, "127.0.0.1", () => resolve());
     });
@@ -63,6 +55,17 @@ describe("P1/P2/Slice 4-5 — Live PostgreSQL Write Route Behaviour Tests", { sk
     baseUrl = `http://127.0.0.1:${addr.port}`;
     tokenA = await loginTestUser(baseUrl, adminA);
     tokenB = await loginTestUser(baseUrl, adminB);
+
+    const wc = await apiPost<{ id: string }>(baseUrl, tokenA, "/api/v1/work-centres", { code: "CNC", name: "CNC" });
+    const m = await apiPost<{ id: string }>(baseUrl, tokenA, "/api/v1/machines", { work_centre_id: wc.id, code: "M1", name: "M1", status: "active", active_from: "2026-01-01" });
+    const sh = await apiPost<{ id: string }>(baseUrl, tokenA, "/api/v1/shifts", { code: "A", name: "Shift A", start_time: "06:00", end_time: "14:00", break_minutes: 0, nominal_minutes: 480 });
+    const cu = await apiPost<{ id: string }>(baseUrl, tokenA, "/api/v1/customers", { code: "C1", name: "Cust" });
+    const pt = await apiPost<{ id: string }>(baseUrl, tokenA, "/api/v1/parts", { customer_id: cu.id, code: "P1", name: "Part", unit_of_measure: "pcs" });
+    const ro = await apiPost<{ id: string }>(baseUrl, tokenA, `/api/v1/parts/${pt.id}/routings`, { work_centre_id: wc.id, sequence: 1, setup_code: "S1", setup_name: "S1", revision: 1, effective_from: "2026-01-01" });
+    machineId = m.id;
+    shiftId = sh.id;
+    partId = pt.id;
+    routingId = ro.id;
   });
 
   after(async () => {

@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/migrate.ts",
     "seed": "tsx src/seed.ts",
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts",
+    "test:live": "RUN_PG_TESTS=1 node --test --test-reporter=tap tests/integration_rls.test.ts tests/http_slice1.test.ts tests/registry_generated.test.ts tests/golden_e2e.test.ts tests/imports_regression.test.ts tests/p1_p2_live.test.ts | grep -E -A 2 '^(not ok |# tests|# suites|# pass|# fail|# cancelled|# skipped)|error:|unhandled_error'"
   },
   "dependencies": {
     "argon2": "^0.41.1",

@@ -6,7 +6,6 @@
  */
 
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -15,7 +14,13 @@ import { fileURLToPath } from "node:url";
 
 import { Pool } from "pg";
 import { app } from "../src/server.ts";
-import { cleanupTestTenant, createTestTenant, createTestUser, loginTestUser } from "./helpers/live_fixtures.ts";
+import {
+  cleanupTestTenant,
+  createTestTenant,
+  createTestUser,
+  loginTestUser,
+  seedGoldenViaHttp,
+} from "./helpers/live_fixtures.ts";
 
 const ENABLED = process.env.RUN_PG_TESTS === "1";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -34,62 +39,6 @@ describe("Item 2 — Live PostgreSQL Golden End-to-End (HTTP Import → Recalcul
     companyId = tenant.companyId;
     const admin = await createTestUser(adminPool, companyId, "company_admin");
 
-    const wcCnc = crypto.randomUUID();
-    const wcVmc = crypto.randomUUID();
-    const mCnc = crypto.randomUUID();
-    const mVmc = crypto.randomUUID();
-    const custId = crypto.randomUUID();
-    const partId = crypto.randomUUID();
-    const ro1 = crypto.randomUUID();
-    const ro2 = crypto.randomUUID();
-    const shiftA = crypto.randomUUID();
-
-    await adminPool.query(
-      "INSERT INTO work_centres (id, company_id, code, name) VALUES ($1,$3,'CNC','CNC'), ($2,$3,'VMC','VMC')",
-      [wcCnc, wcVmc, companyId],
-    );
-    await adminPool.query(
-      `INSERT INTO machines (id, company_id, work_centre_id, code, name, status, active_from)
-       VALUES ($1,$3,$4,'CNC-01','CNC 01','active','2026-01-01'),
-              ($2,$3,$5,'VMC-01','VMC 01','active','2026-01-01')`,
-      [mCnc, mVmc, companyId, wcCnc, wcVmc],
-    );
-    await adminPool.query(
-      `INSERT INTO machine_rates (id, company_id, machine_id, hourly_rate, effective_from, includes_downtime_allowance)
-       VALUES (gen_random_uuid(),$1,$2,600.000000,'2026-01-01',false),
-              (gen_random_uuid(),$1,$3,480.000000,'2026-01-01',false)`,
-      [companyId, mCnc, mVmc],
-    );
-    await adminPool.query(
-      "INSERT INTO shifts (id, company_id, code, name, start_time, end_time, break_minutes, nominal_minutes) VALUES ($1,$2,'A','Shift A','06:00','14:00',30,480)",
-      [shiftA, companyId],
-    );
-    await adminPool.query(
-      "INSERT INTO customers (id, company_id, code, name) VALUES ($1,$2,'CUST-1','Golden Customer')",
-      [custId, companyId],
-    );
-    await adminPool.query(
-      "INSERT INTO parts (id, company_id, customer_id, code, name, unit_of_measure) VALUES ($1,$2,$3,'P-100','Golden Part','pcs')",
-      [partId, companyId, custId],
-    );
-    await adminPool.query(
-      `INSERT INTO customer_prices (id, company_id, customer_id, part_id, selling_price, tax_treatment, gst_rate_pct, effective_from)
-       VALUES (gen_random_uuid(),$1,$2,$3,24.000000,'exclusive_of_gst',0,'2026-01-01')`,
-      [companyId, custId, partId],
-    );
-    await adminPool.query(
-      `INSERT INTO routing_operations (id, company_id, part_id, work_centre_id, sequence, setup_code, setup_name, revision, effective_from)
-       VALUES ($1,$3,$4,$5,1,'OP10-CNC','CNC Setup',1,'2026-01-01'),
-              ($2,$3,$4,$6,2,'OP20-VMC','VMC Setup',1,'2026-01-01')`,
-      [ro1, ro2, companyId, partId, wcCnc, wcVmc],
-    );
-    await adminPool.query(
-      `INSERT INTO cycle_time_standards (id, company_id, routing_operation_id, machine_id, standard_cycle_seconds, revision, effective_from)
-       VALUES (gen_random_uuid(),$1,$2,$4,60,1,'2026-01-01'),
-              (gen_random_uuid(),$1,$3,$5,90,1,'2026-01-01')`,
-      [companyId, ro1, ro2, mCnc, mVmc],
-    );
-
     await new Promise<void>((resolve) => {
       server = app.listen(0, "127.0.0.1", () => resolve());
     });
@@ -97,6 +46,7 @@ describe("Item 2 — Live PostgreSQL Golden End-to-End (HTTP Import → Recalcul
     if (!addr || typeof addr === "string") throw new Error("Failed to bind");
     baseUrl = `http://127.0.0.1:${addr.port}`;
     token = await loginTestUser(baseUrl, admin);
+    await seedGoldenViaHttp(baseUrl, token);
   });
 
   after(async () => {

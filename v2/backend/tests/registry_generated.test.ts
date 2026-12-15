@@ -92,6 +92,11 @@ describe("Item 4 — Registry-Driven Generated Auth, RBAC, Validation & 2xx Matr
     }
   });
 
+  const SAMPLE_QUERY: Record<string, string> = {
+    "/api/v1/data-quality/completeness": "?date=2026-12-01",
+    "/api/v1/analytics/quote-helper": "?actual_cost_per_piece=25.33&target_margin_pct=20",
+  };
+
   it("checks every non-parameterized GET route returns 2xx for allowed company_admin", async () => {
     const getRoutes = getRegisteredRoutes().filter(
       (r) =>
@@ -101,13 +106,14 @@ describe("Item 4 — Registry-Driven Generated Auth, RBAC, Validation & 2xx Matr
     );
     assert.ok(getRoutes.length >= 10, `Expected >= 10 GET routes, got ${getRoutes.length}`);
     for (const r of getRoutes) {
-      const res = await fetch(`${baseUrl}${r.path}`, {
+      const q = SAMPLE_QUERY[r.path] ?? "";
+      const res = await fetch(`${baseUrl}${r.path}${q}`, {
         method: "GET",
         headers: { Authorization: `Bearer ${adminToken}` },
       });
       assert.ok(
         res.status >= 200 && res.status < 300,
-        `Expected 2xx for company_admin on GET ${r.path}, got ${res.status}`,
+        `Expected 2xx for company_admin on GET ${r.path}${q}, got ${res.status}`,
       );
     }
   });

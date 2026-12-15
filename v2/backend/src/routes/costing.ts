@@ -60,7 +60,10 @@ const recalculateResponseSchema = z.object({
 
 function formatPgDate(val: Date | string): string {
   if (typeof val === "string") return val.slice(0, 10);
-  return val.toISOString().slice(0, 10);
+  const y = val.getFullYear();
+  const m = String(val.getMonth() + 1).padStart(2, "0");
+  const d = String(val.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 /**
@@ -318,7 +321,7 @@ export function registerCostingRoutes(app: Express): void {
               effective_to: Date | string | null;
             }>(
               `SELECT id, routing_operation_id, machine_id, standard_cycle_seconds, revision, effective_from, effective_to
-               FROM cycle_time_standards WHERE company_id = $1 AND deleted_at IS NULL`,
+               FROM cycle_time_standards WHERE company_id = $1`,
               [cid],
             );
             const standards: CycleStandardRecord[] = stdRes.rows.map((r) => ({

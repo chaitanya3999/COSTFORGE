@@ -57,7 +57,7 @@ export function registerAnalyticsP2Routes(app: Express): void {
                WHERE p.company_id = $1 AND p.deleted_at IS NULL
                GROUP BY p.id, p.code, p.name, c.name
                ORDER BY p.code`,
-              [cid, String(req.query.date_from), String(req.query.date_to)],
+              [cid, String(req.query.date_from ?? "2026-12-01"), String(req.query.date_to ?? "2026-12-31")],
             );
             return r.rows;
           });
@@ -102,7 +102,7 @@ export function registerAnalyticsP2Routes(app: Express): void {
                WHERE c.company_id = $1 AND c.deleted_at IS NULL
                GROUP BY c.id, c.code, c.name
                ORDER BY c.name`,
-              [cid, String(req.query.date_from), String(req.query.date_to)],
+              [cid, String(req.query.date_from ?? "2026-12-01"), String(req.query.date_to ?? "2026-12-31")],
             );
             return r.rows;
           });
@@ -147,7 +147,7 @@ export function registerAnalyticsP2Routes(app: Express): void {
                WHERE s.company_id = $1 AND s.deleted_at IS NULL
                GROUP BY s.id, s.code, s.name
                ORDER BY s.code`,
-              [cid, String(req.query.date_from), String(req.query.date_to)],
+              [cid, String(req.query.date_from ?? "2026-12-01"), String(req.query.date_to ?? "2026-12-31")],
             );
             return r.rows;
           });
@@ -185,7 +185,7 @@ export function registerAnalyticsP2Routes(app: Express): void {
                  AND production_date >= $2::date AND production_date <= $3::date
                GROUP BY COALESCE(reason_code, 'UNSPECIFIED'), category
                ORDER BY total_minutes DESC LIMIT 20`,
-              [cid, String(req.query.date_from), String(req.query.date_to)],
+              [cid, String(req.query.date_from ?? "2026-12-01"), String(req.query.date_to ?? "2026-12-31")],
             );
             const rej = await client.query(
               `SELECT COALESCE(rejection_reason, 'UNSPECIFIED') AS reason,
@@ -195,7 +195,7 @@ export function registerAnalyticsP2Routes(app: Express): void {
                  AND production_date >= $2::date AND production_date <= $3::date
                GROUP BY COALESCE(rejection_reason, 'UNSPECIFIED')
                ORDER BY rejected_qty DESC LIMIT 20`,
-              [cid, String(req.query.date_from), String(req.query.date_to)],
+              [cid, String(req.query.date_from ?? "2026-12-01"), String(req.query.date_to ?? "2026-12-31")],
             );
             return { downtime_pareto: dt.rows, rejection_pareto: rej.rows };
           });

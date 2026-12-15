@@ -172,8 +172,8 @@ export function registerP1AdditionRoutes(app: Express): void {
           });
           const row = await withTenantTransaction(cid, async (client) => {
             await client.query(
-              `INSERT INTO import_batches (id, company_id, import_type, file_name, file_hash, file_size_bytes, status, total_rows, valid_rows, uploaded_by, committed_at)
-               VALUES ($1,$2,'production','manual_entry',$3,0,'committed',1,1,$4,now())`,
+              `INSERT INTO import_batches (id, company_id, import_type, file_name, file_hash, file_size_bytes, status, total_rows, valid_rows, error_rows, duplicate_rows, commit_mode, uploaded_by, committed_at)
+               VALUES ($1,$2,'production','manual_entry',$3,0,'committed',1,1,0,0,'manual',$4,now())`,
               [batchId, cid, fp, req.user!.id],
             );
             const r = await client.query(
@@ -181,8 +181,8 @@ export function registerP1AdditionRoutes(app: Express): void {
                  id, company_id, import_batch_id, production_date, shift_id, machine_id, part_id,
                  routing_operation_id, run_start, run_end, elapsed_seconds, productive_seconds,
                  productive_time_source, total_produced_qty, accepted_qty, rejected_qty, rework_qty,
-                 rejection_reason, operator_note, row_fingerprint
-               ) VALUES (gen_random_uuid(),$1,$2,$3::date,$4,$5,$6,$7,$8::time,$9::time,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+                 rejection_reason, scrap_value, material_cost, operator_note, row_fingerprint
+               ) VALUES (gen_random_uuid(),$1,$2,$3::date,$4,$5,$6,$7,$8::time,$9::time,$10,$11,$12,$13,$14,$15,$16,$17,0,0,$18,$19)
                RETURNING id, production_date, elapsed_seconds, productive_seconds, total_produced_qty, accepted_qty, rejected_qty`,
               [
                 cid, batchId, req.body.production_date, req.body.shift_id, req.body.machine_id,
@@ -241,8 +241,8 @@ export function registerP1AdditionRoutes(app: Express): void {
           const batchId = crypto.randomUUID();
           const row = await withTenantTransaction(cid, async (client) => {
             await client.query(
-              `INSERT INTO import_batches (id, company_id, import_type, file_name, file_hash, file_size_bytes, status, total_rows, valid_rows, uploaded_by, committed_at)
-               VALUES ($1,$2,'downtime','manual_entry',$3,0,'committed',1,1,$4,now())`,
+              `INSERT INTO import_batches (id, company_id, import_type, file_name, file_hash, file_size_bytes, status, total_rows, valid_rows, error_rows, duplicate_rows, commit_mode, uploaded_by, committed_at)
+               VALUES ($1,$2,'downtime','manual_entry',$3,0,'committed',1,1,0,0,'manual',$4,now())`,
               [batchId, cid, crypto.randomUUID().replace(/-/g, "").padEnd(64, "0"), req.user!.id],
             );
             const r = await client.query(
@@ -355,7 +355,7 @@ export function registerP1AdditionRoutes(app: Express): void {
             const noStd = await client.query<{ cnt: string }>(
               `SELECT COUNT(*)::text AS cnt FROM routing_operations ro
                WHERE ro.company_id = $1 AND ro.deleted_at IS NULL
-                 AND NOT EXISTS (SELECT 1 FROM cycle_time_standards cs WHERE cs.company_id = $1 AND cs.routing_operation_id = ro.id AND cs.deleted_at IS NULL)`,
+                 AND NOT EXISTS (SELECT 1 FROM cycle_time_standards cs WHERE cs.company_id = $1 AND cs.routing_operation_id = ro.id)`,
               [cid],
             );
             const dqMap: Record<string, number> = {};
@@ -461,6 +461,30 @@ export function registerP1AdditionRoutes(app: Express): void {
   );
 
   // ── Platform Tenant Provisioning (Super Admin only) ──────────────────────
+  registerRoute(
+    app,
+    {
+      method: "get",
+      path: `${API}/platform/companies`,
+      summary: "List all tenant companies for Super Admin company switcher",
+      tags: ["platform"],
+      roles: [ROLE_SUPER_ADMIN],
+      responses: { "200": z.array(z.record(z.string(), z.unknown())) },
+      handler: async (_req, res, next) => {
+        try {
+          const r = await platformPool.query(
+            "SELECT id, code, legal_name, currency, is_active FROM companies WHERE is_active = true ORDER BY legal_name ASC",
+          );
+          res.json(r.rows);
+        } catch (err) {
+          next(err);
+        }
+      },
+    },
+    requireAuth,
+    requireRoles(ROLE_SUPER_ADMIN),
+  );
+
   registerRoute(
     app,
     {

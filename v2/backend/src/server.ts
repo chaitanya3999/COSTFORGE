@@ -25,6 +25,7 @@ import { config, corsOriginList } from "./config.ts";
 import { closePools, platformPool, withPlatformTransaction, withTenantTransaction } from "./db.ts";
 import { checkRefreshOrigin } from "./http/csrf.ts";
 import { generateOpenApiSpec, registerRoute } from "./http/registry.ts";
+import { registerAdminCrudRoutes } from "./routes/admin_crud.ts";
 import { registerAdvisorRoutes } from "./routes/advisor.ts";
 import { registerAnalyticsP2Routes } from "./routes/analytics_p2.ts";
 import { buildFullDashboard, registerCostingRoutes } from "./routes/costing.ts";
@@ -769,6 +770,7 @@ registerExportAndPilotRoutes(app);
 // ── P1 & P2 Additions: Reasons, manual entries, completeness, analytics ───
 registerP1AdditionRoutes(app);
 registerAnalyticsP2Routes(app);
+registerAdminCrudRoutes(app);
 
 // ── Global Error Handler ──────────────────────────────────────────────────
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

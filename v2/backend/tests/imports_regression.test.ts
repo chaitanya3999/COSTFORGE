@@ -3,13 +3,18 @@
  */
 
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import http from "node:http";
 import { after, before, describe, it } from "node:test";
 
 import { Pool } from "pg";
 import { app } from "../src/server.ts";
-import { cleanupTestTenant, createTestTenant, createTestUser, loginTestUser } from "./helpers/live_fixtures.ts";
+import {
+  apiPost,
+  cleanupTestTenant,
+  createTestTenant,
+  createTestUser,
+  loginTestUser,
+} from "./helpers/live_fixtures.ts";
 
 const ENABLED = process.env.RUN_PG_TESTS === "1";
 const HDR =
@@ -28,27 +33,6 @@ describe("Step 1 — Live PostgreSQL Import Guard Regression Tests", { skip: !EN
     companyId = tenant.companyId;
     const admin = await createTestUser(adminPool, companyId, "company_admin");
 
-    const wc = crypto.randomUUID();
-    const m1 = crypto.randomUUID();
-    const cust = crypto.randomUUID();
-    const part = crypto.randomUUID();
-    const ro = crypto.randomUUID();
-    await adminPool.query("INSERT INTO work_centres (id,company_id,code,name) VALUES ($1,$2,'CNC','CNC')", [wc, companyId]);
-    await adminPool.query(
-      "INSERT INTO machines (id,company_id,work_centre_id,code,name,status,active_from) VALUES ($1,$2,$3,'CNC-01','CNC 1','active','2026-01-01')",
-      [m1, companyId, wc],
-    );
-    await adminPool.query(
-      "INSERT INTO shifts (id,company_id,code,name,start_time,end_time,break_minutes,nominal_minutes) VALUES (gen_random_uuid(),$1,'A','Shift A','06:00','14:00',0,480),(gen_random_uuid(),$1,'C','Shift C','22:00','06:00',0,480)",
-      [companyId],
-    );
-    await adminPool.query("INSERT INTO customers (id,company_id,code,name) VALUES ($1,$2,'C1','Cust')", [cust, companyId]);
-    await adminPool.query("INSERT INTO parts (id,company_id,customer_id,code,name,unit_of_measure) VALUES ($1,$2,$3,'P-1','Part','pcs')", [part, companyId, cust]);
-    await adminPool.query(
-      "INSERT INTO routing_operations (id,company_id,part_id,work_centre_id,sequence,setup_code,setup_name,revision,effective_from) VALUES ($1,$2,$3,$4,1,'S1','Setup 1',1,'2026-01-01')",
-      [ro, companyId, part, wc],
-    );
-
     await new Promise<void>((resolve) => {
       server = app.listen(0, "127.0.0.1", () => resolve());
     });
@@ -56,6 +40,14 @@ describe("Step 1 — Live PostgreSQL Import Guard Regression Tests", { skip: !EN
     if (!addr || typeof addr === "string") throw new Error("Failed to bind");
     baseUrl = `http://127.0.0.1:${addr.port}`;
     token = await loginTestUser(baseUrl, admin);
+
+    const wc = await apiPost<{ id: string }>(baseUrl, token, "/api/v1/work-centres", { code: "CNC", name: "CNC" });
+    await apiPost(baseUrl, token, "/api/v1/machines", { work_centre_id: wc.id, code: "CNC-01", name: "CNC 1", status: "active", active_from: "2026-01-01" });
+    await apiPost(baseUrl, token, "/api/v1/shifts", { code: "A", name: "Shift A", start_time: "06:00", end_time: "14:00", break_minutes: 0, nominal_minutes: 480 });
+    await apiPost(baseUrl, token, "/api/v1/shifts", { code: "C", name: "Shift C", start_time: "22:00", end_time: "06:00", break_minutes: 0, nominal_minutes: 480 });
+    const cust = await apiPost<{ id: string }>(baseUrl, token, "/api/v1/customers", { code: "C1", name: "Cust" });
+    const part = await apiPost<{ id: string }>(baseUrl, token, "/api/v1/parts", { customer_id: cust.id, code: "P-1", name: "Part", unit_of_measure: "pcs" });
+    await apiPost(baseUrl, token, `/api/v1/parts/${part.id}/routings`, { work_centre_id: wc.id, sequence: 1, setup_code: "S1", setup_name: "Setup 1", revision: 1, effective_from: "2026-01-01" });
   });
 
   after(async () => {
@@ -93,13 +85,15 @@ describe("Step 1 — Live PostgreSQL Import Guard Regression Tests", { skip: !EN
       "2026-12-02,A,CNC-01,P-1,S1,06:00,08:00,100,0,10,10,0,0,,\n" +
       "2026-12-02,A,CNC-01,P-1,S1,07:30,09:00,80,0,10,10,0,0,,\n";
     const r1 = await postCsv("/api/v1/imports/production/preview", intra);
-    const b1 = (await r1.json()) as { errors: { code: string }[] };
-    assert.ok(b1.errors.some((e) => e.code === "OVERLAPPING_RUN"));
+    assert.equal(r1.status, 200, `intra preview failed: ${r1.status}`);
+    const b1 = (await r1.json()) as { errors?: { code: string }[]; detail?: string };
+    assert.ok(b1.errors?.some((e) => e.code === "OVERLAPPING_RUN"), `Expected OVERLAPPING_RUN, got ${JSON.stringify(b1)}`);
 
     const cross = HDR + "2026-12-01,A,CNC-01,P-1,S1,07:00,09:00,100,0,10,10,0,0,,\n";
     const r2 = await postCsv("/api/v1/imports/production/preview", cross);
-    const b2 = (await r2.json()) as { errors: { code: string }[] };
-    assert.ok(b2.errors.some((e) => e.code === "OVERLAPPING_RUN"));
+    assert.equal(r2.status, 200, `cross preview failed: ${r2.status}`);
+    const b2 = (await r2.json()) as { errors?: { code: string }[]; detail?: string };
+    assert.ok(b2.errors?.some((e) => e.code === "OVERLAPPING_RUN"), `Expected OVERLAPPING_RUN, got ${JSON.stringify(b2)}`);
   });
 
   it("accepts overnight run and enforces exact shift capacity vs 1 second over", async () => {

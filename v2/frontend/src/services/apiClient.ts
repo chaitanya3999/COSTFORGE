@@ -20,6 +20,7 @@ export class ApiError extends Error {
 }
 
 let inMemoryAccessToken: string | null = null;
+let activeCompanyId: string | null = null;
 
 export function setAccessToken(token: string | null): void {
   inMemoryAccessToken = token;
@@ -27,6 +28,14 @@ export function setAccessToken(token: string | null): void {
 
 export function getAccessToken(): string | null {
   return inMemoryAccessToken;
+}
+
+export function setActiveCompanyId(companyId: string | null): void {
+  activeCompanyId = companyId;
+}
+
+export function getActiveCompanyId(): string | null {
+  return activeCompanyId;
 }
 
 interface RequestOptions extends Omit<RequestInit, "body"> {
@@ -49,6 +58,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (inMemoryAccessToken) {
     reqHeaders.set("Authorization", `Bearer ${inMemoryAccessToken}`);
+  }
+  if (activeCompanyId) {
+    reqHeaders.set("X-Company-Id", activeCompanyId);
   }
   let serializedBody: BodyInit | undefined;
   if (body instanceof FormData) {

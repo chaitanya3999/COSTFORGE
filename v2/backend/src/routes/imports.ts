@@ -365,7 +365,7 @@ export function registerImportRoutes(app: Express): void {
             run_end: string;
             elapsed_seconds: number;
           }>(
-            `SELECT row_fingerprint, production_date, shift_id, machine_id, run_start::text, run_end::text, elapsed_seconds
+            `SELECT row_fingerprint, production_date::text AS production_date, shift_id, machine_id, run_start::text, run_end::text, elapsed_seconds
              FROM production_entries
              WHERE company_id = $1 AND voided_at IS NULL AND import_batch_id <> $2`,
             [companyId, replacesBatchId],
@@ -379,7 +379,7 @@ export function registerImportRoutes(app: Express): void {
             run_end: string;
             elapsed_seconds: number;
           }>(
-            `SELECT row_fingerprint, production_date, shift_id, machine_id, run_start::text, run_end::text, elapsed_seconds
+            `SELECT row_fingerprint, production_date::text AS production_date, shift_id, machine_id, run_start::text, run_end::text, elapsed_seconds
              FROM production_entries
              WHERE company_id = $1 AND voided_at IS NULL`,
             [companyId],
@@ -399,13 +399,13 @@ export function registerImportRoutes(app: Express): void {
 
       const existingDtRes = replacesBatchId
         ? await client.query<{ production_date: Date | string; shift_id: string; machine_id: string; duration_minutes: number }>(
-            `SELECT production_date, shift_id, machine_id, duration_minutes
+            `SELECT production_date::text AS production_date, shift_id, machine_id, duration_minutes
              FROM downtime_entries
              WHERE company_id = $1 AND voided_at IS NULL AND import_batch_id <> $2`,
             [companyId, replacesBatchId],
           )
         : await client.query<{ production_date: Date | string; shift_id: string; machine_id: string; duration_minutes: number }>(
-            `SELECT production_date, shift_id, machine_id, duration_minutes
+            `SELECT production_date::text AS production_date, shift_id, machine_id, duration_minutes
              FROM downtime_entries
              WHERE company_id = $1 AND voided_at IS NULL`,
             [companyId],
@@ -657,8 +657,8 @@ export function registerImportRoutes(app: Express): void {
         `INSERT INTO import_batches
            (id, company_id, import_type, file_name, file_hash, file_size_bytes, status,
             total_rows, valid_rows, error_rows, duplicate_rows, commit_mode, uploaded_by, committed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'partial_valid_only', $12,
-                 CASE WHEN $7 = 'committed' THEN now() ELSE NULL END)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::varchar, $8, $9, $10, $11, 'partial_valid_only', $12,
+                 CASE WHEN $7::varchar = 'committed' THEN now() ELSE NULL END)
          RETURNING id, import_type, file_name, file_hash, file_size_bytes, status,
                    total_rows, valid_rows, error_rows, duplicate_rows, commit_mode,
                    created_at, committed_at, voided_at, void_reason`,
@@ -728,9 +728,9 @@ export function registerImportRoutes(app: Express): void {
                  (id, company_id, import_batch_id, production_date, shift_id, machine_id, part_id,
                   routing_operation_id, run_start, run_end, elapsed_seconds, productive_seconds,
                   productive_time_source, setup_changeover_seconds, total_produced_qty, accepted_qty,
-                  rejected_qty, rework_qty, rejection_reason, operator_note, row_fingerprint)
+                  rejected_qty, rework_qty, rejection_reason, scrap_value, material_cost, operator_note, row_fingerprint)
                VALUES (gen_random_uuid(), $1, $2, $3::date, $4, $5, $6, $7, $8::time, $9::time, $10, $11,
-                       $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+                       $12, $13, $14, $15, $16, $17, $18, 0, 0, $19, $20)`,
               [
                 companyId,
                 batchId,
