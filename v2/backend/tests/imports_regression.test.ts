@@ -39,7 +39,26 @@ describe("Step 1 — Live PostgreSQL Import Guard Regression Tests", { skip: !EN
       "INSERT INTO companies (id, code, legal_name) VALUES ($1,$2,'Import Reg Tenant')",
       [companyId, `IRG-${companyId.slice(0, 6)}`],
     );
-    await adminPool.query("INSERT INTO company_settings (company_id) VALUES ($1)", [companyId]);
+    await adminPool.query(
+      `INSERT INTO company_settings (
+         company_id, price_tax_treatment, default_price_uom, productive_time_mode,
+         quality_cost_treatment, rework_treatment, downtime_allocation_method,
+         other_downtime_policy, unallocated_downtime_policy, rounding_mode,
+         currency_decimal_places, unit_cost_decimal_places, qty_reconciliation_mode,
+         import_commit_mode, backdated_recalc_mode, include_material_cost,
+         include_tooling_cost, external_llm_enabled, alert_thresholds_json,
+         pilot_validators_json, confirmation_status_json
+       ) VALUES (
+         $1, 'exclusive_of_gst', 'pcs', 'require_verified_else_estimated',
+         'accepted_only_no_scrap_credit', 'exclude_from_accepted', 'proportional_productive_minutes',
+         'track_separately_exclude_from_allocation', 'show_separately_as_unallocated_loss', 'ROUND_HALF_UP',
+         2, 2, 'strict_error',
+         'partial_valid_only', 'mark_stale_and_prompt', false,
+         false, false, '{}'::jsonb,
+         '{}'::jsonb, '{}'::jsonb
+       )`,
+      [companyId],
+    );
     await adminPool.query(
       `INSERT INTO users (id, company_id, email, name, password_hash, role, is_active)
        VALUES (gen_random_uuid(), $1, $2, 'Reg Admin', $3, 'company_admin', true)`,
