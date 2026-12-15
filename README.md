@@ -2,8 +2,8 @@
 
 Multi-tenant B2B SaaS platform connecting shift-wise production performance, machine hourly rates, multi-setup part routings, customer pricing, downtime allocation, and rule-based improvement recommendations.
 
-> **Target backend:** **`v2/`** (Node.js / Express 5 / TypeScript Strict / exact `BigInt` `Dec` engine / PostgreSQL 16).  
-> **Reference backend:** **`v1/`** (Python / FastAPI / SQLAlchemy 2.0 / Alembic — retained for parity reference).
+> **Stack:** **`v2/`** — Node.js / Express 5 / TypeScript Strict / exact `BigInt` `Dec` engine / PostgreSQL 16 + React 19 (TS Strict, Vite, Tailwind v4).  
+> **New here?** Start with [`docs/SETUP_AND_MANUAL_TESTING_GUIDE.md`](docs/SETUP_AND_MANUAL_TESTING_GUIDE.md).
 
 ---
 
@@ -13,10 +13,11 @@ Multi-tenant B2B SaaS platform connecting shift-wise production performance, mac
 COSTFORGE/
 ├── .github/workflows/v2-ci.yml   # gitleaks, Postgres 16, migrate, offline & live TAP gates, Vitest, build, npm audit
 ├── docs/
-│   ├── CODE_REVIEW_GUIDE.md      # Start here for senior engineer code review
-│   ├── analysis/                 # Phase 0–B specs, costing spec (04), import spec (05), audits (06–09)
-│   ├── conformance/              # Shared costing-fixtures.json (consumed by both v1 & v2)
-│   └── testing/                  # Browser walkthrough script (admin & production_user)
+│   ├── SETUP_AND_MANUAL_TESTING_GUIDE.md  # Complete setup + manual testing walkthrough
+│   ├── CODE_REVIEW_GUIDE.md               # Start here for senior engineer code review
+│   ├── analysis/                          # Phase 0–B specs, costing spec (04), import spec (05), audits (06–09)
+│   ├── conformance/                       # Shared costing-fixtures.json
+│   └── testing/                           # Browser walkthrough checklist
 ├── v2/
 │   ├── backend/
 │   │   ├── sql/migrations/       # Numbered PostgreSQL 16 migrations (001–004)
@@ -35,7 +36,6 @@ COSTFORGE/
 │   ├── frontend/                 # React 19 + TS Strict + Vite + Tailwind v4 + Recharts + Vitest
 │   ├── docker-compose.yml        # PostgreSQL 16 + backend container setup
 │   └── docker/backup.sh          # pg_dump / pg_restore helper
-└── v1/                           # Reference Python/FastAPI implementation
 ```
 
 ---

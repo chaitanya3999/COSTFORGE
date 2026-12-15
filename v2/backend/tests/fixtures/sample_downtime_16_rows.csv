@@ -1,0 +1,17 @@
+production_date,shift_code,machine_code,category,duration_minutes,reason_code,reason_description
+2026-12-01,SHIFT-A,VMC-01,breakdown,30,BRK-01,Spindle fault
+2026-12-02,SHIFT-A,VMC-02,blockage,20,BLK-01,Waiting for material
+2026-12-03,SHIFT-A,VMC-03,other,15,OTH-01,Planned inspection
+2026-12-04,SHIFT-A,VMC-04,breakdown,45,BRK-01,Spindle fault
+2026-12-05,SHIFT-A,VMC-05,blockage,30,BLK-01,Waiting for material
+2026-12-06,SHIFT-A,VMC-06,other,20,OTH-01,Planned inspection
+2026-12-07,SHIFT-A,VMC-07,breakdown,15,BRK-01,Spindle fault
+2026-12-08,SHIFT-A,VMC-08,blockage,45,BLK-01,Waiting for material
+2026-12-09,SHIFT-A,VMC-09,other,30,OTH-01,Planned inspection
+2026-12-10,SHIFT-A,VMC-10,breakdown,20,BRK-01,Spindle fault
+2026-12-11,SHIFT-A,VMC-11,blockage,15,BLK-01,Waiting for material
+2026-12-12,SHIFT-A,VMC-12,other,45,OTH-01,Planned inspection
+2026-12-13,SHIFT-A,VMC-01,breakdown,30,BRK-01,Spindle fault
+2026-12-14,SHIFT-A,VMC-02,blockage,20,BLK-01,Waiting for material
+2026-12-15,SHIFT-A,VMC-03,other,15,OTH-01,Planned inspection
+2026-12-16,SHIFT-A,VMC-04,breakdown,45,BRK-01,Spindle fault
