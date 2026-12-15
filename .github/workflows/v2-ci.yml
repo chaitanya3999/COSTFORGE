@@ -70,22 +70,27 @@ jobs:
       - name: Run plain unit, property, conformance & registry tests
         run: node --test --test-reporter=tap tests/costing.test.ts tests/advisor_and_imports.test.ts tests/production_gates.test.ts tests/registry_and_csrf.test.ts tests/all_routes_registered.test.ts tests/migration_checksum.test.ts tests/xlsx_guard.test.ts
 
-      - name: Run live PostgreSQL integration tests (TAP summary gate: skipped==0, pass==22)
+      - name: Run live PostgreSQL integration tests (TAP summary gate: no not ok, cancelled==0, skipped==0, pass==26)
         env:
           RUN_PG_TESTS: "1"
         run: |
           set -o pipefail
-          TAP="$(node --test --test-reporter=tap tests/integration_rls.test.ts tests/http_slice1.test.ts tests/registry_generated.test.ts tests/golden_e2e.test.ts tests/imports_regression.test.ts)"
+          TAP="$(node --test --test-reporter=tap tests/integration_rls.test.ts tests/http_slice1.test.ts tests/registry_generated.test.ts tests/golden_e2e.test.ts tests/imports_regression.test.ts tests/p1_p2_live.test.ts)"
           echo "$TAP"
-          SKIPPED="$(echo "$TAP" | awk '/^# skipped /{print $3}' | tail -n 1)"
-          PASSED="$(echo "$TAP" | awk '/^# pass /{print $3}' | tail -n 1)"
-          echo "Parsed TAP -> passed=${PASSED:-0}, skipped=${SKIPPED:-missing}"
-          if [ "${SKIPPED:-1}" -ne 0 ]; then
-            echo "ERROR: live PostgreSQL tests had skipped=${SKIPPED:-missing}"
+          if echo "$TAP" | grep -q "^not ok "; then
+            echo "ERROR: TAP output contains 'not ok'"
             exit 1
           fi
-          if [ "${PASSED:-0}" -ne 22 ]; then
-            echo "ERROR: expected exactly 22 live PostgreSQL tests to pass, got ${PASSED:-0}"
+          CANCELLED="$(echo "$TAP" | awk '/^# cancelled /{print $3}' | tail -n 1)"
+          SKIPPED="$(echo "$TAP" | awk '/^# skipped /{print $3}' | tail -n 1)"
+          PASSED="$(echo "$TAP" | awk '/^# pass /{print $3}' | tail -n 1)"
+          echo "Parsed TAP -> passed=${PASSED:-0}, cancelled=${CANCELLED:-missing}, skipped=${SKIPPED:-missing}"
+          if [ "${CANCELLED:-1}" -ne 0 ] || [ "${SKIPPED:-1}" -ne 0 ]; then
+            echo "ERROR: live PostgreSQL tests had cancelled=${CANCELLED:-missing}, skipped=${SKIPPED:-missing}"
+            exit 1
+          fi
+          if [ "${PASSED:-0}" -ne 26 ]; then
+            echo "ERROR: expected exactly 26 live PostgreSQL tests to pass, got ${PASSED:-0}"
             exit 1
           fi
 
