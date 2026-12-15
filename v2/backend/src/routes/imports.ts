@@ -21,7 +21,15 @@ import { config } from "../config.ts";
 import { deriveElapsedSeconds } from "../costing/engine.ts";
 import { withTenantTransaction } from "../db.ts";
 import { registerRoute } from "../http/registry.ts";
-import { computeProductionFingerprint, parseIndianDate } from "../imports/validator.ts";
+import {
+  checkDowntimeCapacity,
+  checkShiftCapacity,
+  computeProductionFingerprint,
+  intervalsOverlap,
+  parseIndianDate,
+  timeToInterval,
+  type RunInterval,
+} from "../imports/validator.ts";
 
 const API = "/api/v1/imports";
 const ALL_ROLES = [ROLE_SUPER_ADMIN, ROLE_COMPANY_ADMIN, ROLE_PRODUCTION_USER];
@@ -242,6 +250,7 @@ export function registerImportRoutes(app: Express): void {
     file: Express.Multer.File,
     requestId: string | undefined,
     actor: NonNullable<Express.Request["user"]>,
+    replacesBatchId?: string,
   ) {
     const lowerName = file.originalname.toLowerCase();
     const isZip = file.buffer.length >= 4 && file.buffer[0] === 0x50 && file.buffer[1] === 0x4b && file.buffer[2] === 0x03 && file.buffer[3] === 0x04;
@@ -266,8 +275,8 @@ export function registerImportRoutes(app: Express): void {
     }
 
     return withTenantTransaction(companyId, async (client) => {
-      const shiftRes = await client.query<{ id: string; code: string }>(
-        "SELECT id, UPPER(code) AS code FROM shifts WHERE company_id = $1 AND deleted_at IS NULL",
+      const shiftRes = await client.query<{ id: string; code: string; nominal_minutes: number }>(
+        "SELECT id, UPPER(code) AS code, nominal_minutes FROM shifts WHERE company_id = $1 AND deleted_at IS NULL",
         [companyId],
       );
       const machineRes = await client.query<{ id: string; code: string }>(
@@ -287,6 +296,7 @@ export function registerImportRoutes(app: Express): void {
       );
 
       const shifts = new Map(shiftRes.rows.map((r) => [r.code, r.id]));
+      const shiftNominalMinutes = new Map(shiftRes.rows.map((r) => [r.id, r.nominal_minutes]));
       const machines = new Map(machineRes.rows.map((r) => [r.code, r.id]));
       const parts = new Map(partRes.rows.map((r) => [r.part_code, r.id]));
       const routings = new Map<string, string>();
@@ -295,11 +305,67 @@ export function registerImportRoutes(app: Express): void {
         if (!routings.has(key)) routings.set(key, r.id);
       }
 
-      const existingFpRes = await client.query<{ row_fingerprint: string }>(
-        "SELECT row_fingerprint FROM production_entries WHERE company_id = $1 AND voided_at IS NULL",
-        [companyId],
-      );
+      const existingFpRes = replacesBatchId
+        ? await client.query<{
+            row_fingerprint: string;
+            production_date: Date | string;
+            shift_id: string;
+            machine_id: string;
+            run_start: string;
+            run_end: string;
+            elapsed_seconds: number;
+          }>(
+            `SELECT row_fingerprint, production_date, shift_id, machine_id, run_start::text, run_end::text, elapsed_seconds
+             FROM production_entries
+             WHERE company_id = $1 AND voided_at IS NULL AND import_batch_id <> $2`,
+            [companyId, replacesBatchId],
+          )
+        : await client.query<{
+            row_fingerprint: string;
+            production_date: Date | string;
+            shift_id: string;
+            machine_id: string;
+            run_start: string;
+            run_end: string;
+            elapsed_seconds: number;
+          }>(
+            `SELECT row_fingerprint, production_date, shift_id, machine_id, run_start::text, run_end::text, elapsed_seconds
+             FROM production_entries
+             WHERE company_id = $1 AND voided_at IS NULL`,
+            [companyId],
+          );
       const existingFps = new Set(existingFpRes.rows.map((r) => r.row_fingerprint));
+
+      const bucketIntervals = new Map<string, RunInterval[]>();
+      const bucketElapsed = new Map<string, number>();
+      for (const r of existingFpRes.rows) {
+        const dStr = typeof r.production_date === "string" ? r.production_date.slice(0, 10) : r.production_date.toISOString().slice(0, 10);
+        const bKey = `${dStr}|${r.shift_id}|${r.machine_id}`;
+        const list = bucketIntervals.get(bKey) ?? [];
+        list.push(timeToInterval(r.run_start, r.run_end));
+        bucketIntervals.set(bKey, list);
+        bucketElapsed.set(bKey, (bucketElapsed.get(bKey) ?? 0) + r.elapsed_seconds);
+      }
+
+      const existingDtRes = replacesBatchId
+        ? await client.query<{ production_date: Date | string; shift_id: string; machine_id: string; duration_minutes: number }>(
+            `SELECT production_date, shift_id, machine_id, duration_minutes
+             FROM downtime_entries
+             WHERE company_id = $1 AND voided_at IS NULL AND import_batch_id <> $2`,
+            [companyId, replacesBatchId],
+          )
+        : await client.query<{ production_date: Date | string; shift_id: string; machine_id: string; duration_minutes: number }>(
+            `SELECT production_date, shift_id, machine_id, duration_minutes
+             FROM downtime_entries
+             WHERE company_id = $1 AND voided_at IS NULL`,
+            [companyId],
+          );
+      const bucketDowntimeMin = new Map<string, number>();
+      for (const r of existingDtRes.rows) {
+        const dStr = typeof r.production_date === "string" ? r.production_date.slice(0, 10) : r.production_date.toISOString().slice(0, 10);
+        const bKey = `${dStr}|${r.shift_id}|${r.machine_id}`;
+        bucketDowntimeMin.set(bKey, (bucketDowntimeMin.get(bKey) ?? 0) + r.duration_minutes);
+      }
 
       const errors: RowError[] = [];
       let duplicateRows = 0;
@@ -401,6 +467,36 @@ export function registerImportRoutes(app: Express): void {
               });
               continue;
             }
+            const bKey = `${prodDate}|${shiftId}|${machineId}`;
+            const curInterval = timeToInterval(runStart, runEnd);
+            const seenIntervals = bucketIntervals.get(bKey) ?? [];
+            if (seenIntervals.some((existing) => intervalsOverlap(existing, curInterval))) {
+              errors.push({
+                row_number: rowNumber,
+                column_name: "run_start",
+                severity: "error",
+                code: "OVERLAPPING_RUN",
+                message: `Run interval ${runStart}–${runEnd} overlaps another active run on the same machine and shift.`,
+                raw_row_json: data,
+              });
+              continue;
+            }
+            const nominalMin = shiftNominalMinutes.get(shiftId) ?? 480;
+            const prevElapsed = bucketElapsed.get(bKey) ?? 0;
+            if (!checkShiftCapacity({ existingElapsedSeconds: prevElapsed, addedElapsedSeconds: elapsedSec, nominalMinutes: nominalMin })) {
+              errors.push({
+                row_number: rowNumber,
+                column_name: "run_end",
+                severity: "error",
+                code: "EXCEEDS_SHIFT_CAPACITY",
+                message: `Total elapsed time exceeds shift capacity (${nominalMin} min).`,
+                raw_row_json: data,
+              });
+              continue;
+            }
+            seenIntervals.push(curInterval);
+            bucketIntervals.set(bKey, seenIntervals);
+            bucketElapsed.set(bKey, prevElapsed + elapsedSec);
             batchSeenFps.add(fp);
 
             prodInserts.push({
@@ -443,6 +539,21 @@ export function registerImportRoutes(app: Express): void {
               });
               continue;
             }
+            const dtBucket = `${prodDate}|${shiftId}|${machineId}`;
+            const nominalMin = shiftNominalMinutes.get(shiftId) ?? 480;
+            const prevDtMin = bucketDowntimeMin.get(dtBucket) ?? 0;
+            if (!checkDowntimeCapacity({ existingMinutes: prevDtMin, addedMinutes: durationMinutes, nominalMinutes: nominalMin })) {
+              errors.push({
+                row_number: rowNumber,
+                column_name: "duration_minutes",
+                severity: "error",
+                code: "DOWNTIME_EXCEEDS_SHIFT",
+                message: `Total downtime (${prevDtMin + durationMinutes} min) exceeds shift capacity (${nominalMin} min).`,
+                raw_row_json: data,
+              });
+              continue;
+            }
+            bucketDowntimeMin.set(dtBucket, prevDtMin + durationMinutes);
             batchSeenDt.add(dtKey);
 
             dtInserts.push({
@@ -527,6 +638,39 @@ export function registerImportRoutes(app: Express): void {
       }
 
       if (mode === "commit" && status === "committed") {
+        if (replacesBatchId) {
+          await client.query(
+            `UPDATE import_batches
+             SET status = 'voided', voided_at = now(), voided_by = $3, void_reason = $4
+             WHERE company_id = $1 AND id = $2`,
+            [companyId, replacesBatchId, actorId, `Replaced by batch ${batchId}`],
+          );
+          if (importType === "production") {
+            await client.query(
+              `UPDATE costing_results SET superseded_at = now()
+               WHERE company_id = $1 AND superseded_at IS NULL
+                 AND production_entry_id IN (
+                   SELECT id FROM production_entries WHERE company_id = $1 AND import_batch_id = $2
+                 )`,
+              [companyId, replacesBatchId],
+            );
+            await client.query(
+              `UPDATE production_entries SET voided_at = now()
+               WHERE company_id = $1 AND import_batch_id = $2 AND voided_at IS NULL`,
+              [companyId, replacesBatchId],
+            );
+          } else {
+            await client.query(
+              `UPDATE downtime_entries SET voided_at = now()
+               WHERE company_id = $1 AND import_batch_id = $2 AND voided_at IS NULL`,
+              [companyId, replacesBatchId],
+            );
+          }
+          await client.query(
+            `UPDATE import_batches SET replaces_batch_id = $3 WHERE company_id = $1 AND id = $2`,
+            [companyId, batchId, replacesBatchId],
+          );
+        }
         if (importType === "production") {
           for (const row of prodInserts) {
             await client.query(
@@ -815,6 +959,61 @@ export function registerImportRoutes(app: Express): void {
     },
     requireAuth,
     requireRoles(...ADMIN_ROLES),
+  );
+
+  // POST /api/v1/imports/:batch_id/correct (atomic void + replace in one transaction)
+  registerRoute(
+    app,
+    {
+      method: "post",
+      path: `${API}/:batch_id/correct`,
+      summary: "Atomically void an existing batch and replace it with a corrected CSV upload",
+      tags: ["imports"],
+      roles: ADMIN_ROLES,
+      params: batchIdParam,
+      responses: { "201": importBatchSummarySchema, "400": errSchema, "404": errSchema },
+      handler: async (req, res, next) => {
+        try {
+          const cid = req.user!.effectiveCompanyId;
+          if (!cid) { res.status(400).json({ detail: "Tenant company context required" }); return; }
+          if (!req.file) { res.status(400).json({ detail: "CSV file field 'file' is required." }); return; }
+          const oldBatchId = String(req.params.batch_id);
+          const existingType = await withTenantTransaction(cid, async (client) => {
+            const r = await client.query<{ import_type: string; status: string }>(
+              "SELECT import_type, status FROM import_batches WHERE company_id = $1 AND id = $2",
+              [cid, oldBatchId],
+            );
+            return r.rows[0] ?? null;
+          });
+          if (!existingType) { res.status(404).json({ detail: "Import batch not found" }); return; }
+          if (existingType.status !== "committed") {
+            res.status(400).json({ detail: "Only committed batches can be corrected." });
+            return;
+          }
+          const result = await processImport(
+            "commit",
+            cid,
+            req.user!.id,
+            existingType.import_type as "production" | "downtime",
+            req.file,
+            req.requestId,
+            req.user!,
+            oldBatchId,
+          );
+          res.status(201).json(result);
+        } catch (err) {
+          const status = (err as { statusCode?: number }).statusCode;
+          if (status === 400) {
+            res.status(400).json({ detail: (err as Error).message });
+            return;
+          }
+          next(err);
+        }
+      },
+    },
+    requireAuth,
+    requireRoles(...ADMIN_ROLES),
+    upload.single("file"),
   );
 
   // GET /api/v1/imports/history

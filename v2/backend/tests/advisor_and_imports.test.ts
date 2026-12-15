@@ -10,9 +10,13 @@ import {
 import { detectCycleTimeIssue, shouldEmitOrEscalate } from "../src/advisor/rules.ts";
 import { Dec } from "../src/costing/decimal.ts";
 import {
+  checkDowntimeCapacity,
+  checkShiftCapacity,
   computeProductionFingerprint,
+  intervalsOverlap,
   parseIndianDate,
   sanitizeCsvCell,
+  timeToInterval,
 } from "../src/imports/validator.ts";
 
 describe("CostForge v2 Advisor & Import Helpers", () => {
@@ -72,5 +76,22 @@ describe("CostForge v2 Advisor & Import Helpers", () => {
       runEnd: "08:00",
     });
     assert.equal(fp.length, 64);
+  });
+
+  it("detects overlapping runs (incl. overnight shifts) and enforces shift/downtime capacity", () => {
+    const a = timeToInterval("06:00", "08:00");
+    const b = timeToInterval("07:30", "09:00");
+    const c = timeToInterval("08:00", "10:00");
+    assert.equal(intervalsOverlap(a, b), true);
+    assert.equal(intervalsOverlap(a, c), false); // touching boundary allowed
+
+    const overnight1 = timeToInterval("22:00", "02:00");
+    const overnight2 = timeToInterval("23:30", "04:00");
+    assert.equal(intervalsOverlap(overnight1, overnight2), true);
+
+    assert.equal(checkShiftCapacity({ existingElapsedSeconds: 20000, addedElapsedSeconds: 8800, nominalMinutes: 480 }), true);
+    assert.equal(checkShiftCapacity({ existingElapsedSeconds: 20000, addedElapsedSeconds: 8801, nominalMinutes: 480 }), false);
+    assert.equal(checkDowntimeCapacity({ existingMinutes: 450, addedMinutes: 30, nominalMinutes: 480 }), true);
+    assert.equal(checkDowntimeCapacity({ existingMinutes: 450, addedMinutes: 31, nominalMinutes: 480 }), false);
   });
 });

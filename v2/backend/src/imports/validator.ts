@@ -52,3 +52,39 @@ export function computeProductionFingerprint(params: {
   ].join("|");
   return crypto.createHash("sha256").update(payload, "utf8").digest("hex");
 }
+
+export interface RunInterval {
+  startSec: number;
+  endSec: number;
+}
+
+export function timeToInterval(runStart: string, runEnd: string): RunInterval {
+  const toSec = (t: string): number => {
+    const parts = t.split(":").map(Number);
+    return (parts[0] ?? 0) * 3600 + (parts[1] ?? 0) * 60 + (parts[2] ?? 0);
+  };
+  const startSec = toSec(runStart);
+  let endSec = toSec(runEnd);
+  if (endSec < startSec) endSec += 86400; // overnight shift wrap
+  return { startSec, endSec };
+}
+
+export function intervalsOverlap(a: RunInterval, b: RunInterval): boolean {
+  return a.startSec < b.endSec && b.startSec < a.endSec;
+}
+
+export function checkShiftCapacity(params: {
+  existingElapsedSeconds: number;
+  addedElapsedSeconds: number;
+  nominalMinutes: number;
+}): boolean {
+  return params.existingElapsedSeconds + params.addedElapsedSeconds <= params.nominalMinutes * 60;
+}
+
+export function checkDowntimeCapacity(params: {
+  existingMinutes: number;
+  addedMinutes: number;
+  nominalMinutes: number;
+}): boolean {
+  return params.existingMinutes + params.addedMinutes <= params.nominalMinutes;
+}

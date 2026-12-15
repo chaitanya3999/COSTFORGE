@@ -1,6 +1,21 @@
-# 07 — CostForge v2 Phase B Bug-Hunt Report
+# 07 — CostForge v2 Status & Bug-Hunt Tracker
 
-> Ordered strictly per Phase B mandate. Each item records verified status, defects found, fixes applied, and regression test coverage.
+> **Four-level status taxonomy:** `BUILT` (code exists) · `TESTED-OFFLINE` (unit/Vitest/tsc pass) · `VERIFIED-LIVE-PG` (passed on live PostgreSQL 16) · `VERIFIED-IN-BROWSER` (ONLY marked after user confirms in browser).
+
+## 0. Compliance Status Snapshot (Nothing marked `VERIFIED-IN-BROWSER` yet)
+| Area | Level | Notes / Missing Items |
+|---|---|---|
+| Costing engine (`BigInt` `Dec`) + Golden E2E | `VERIFIED-LIVE-PG` | `golden_e2e.test.ts` passed live (Dash A `2533.33`, Dash B `2773.33`, `B-A=240.00`). |
+| Tenant isolation (`costforge_app` + `FORCE RLS` + grants) | `VERIFIED-LIVE-PG` | `integration_rls.test.ts` sweep & grants test passed live. |
+| Route registry + RBAC (`401`/`403`/`400`/`2xx`) | `VERIFIED-LIVE-PG` | `registry_generated.test.ts` + `all_routes_registered.test.ts` pass. |
+| CSV Imports (size/row limits, fingerprint, void, redaction) | `TESTED-OFFLINE` | Step 1 adds `OVERLAPPING_RUN`, `EXCEEDS_SHIFT_CAPACITY`, `DOWNTIME_EXCEEDS_SHIFT`, and `POST /:batch_id/correct`. |
+| `.xlsx` parser + zip-bomb guards | `BUILT` (rejected `400`) | Step 2 pending (`exceljs` / `read-excel-file`, needs npm network). |
+| Dashboards A/B + cost waterfall + 4 drill-downs | `BUILT` | Step 3 adds Part/Customer/Shift views, full filters, period comparison, run drawer, exact waterfall bars. |
+| Company Settings (`confirm before final design` badges) | `BUILT` | Step 4 pending explicit *Pending confirmation* badges + Shifts UI + eligible-machines UI. |
+| AI Advisor (6 detectors + Assign/Verify modals) | `BUILT` (1/6 wired) | Step 5 wires all 6 detectors + Assign/Verify UI modals. |
+| Pilot reconciliation UI + Deployment (Dockerfile, compiled JS, backup/restore) | `BUILT` (API only) | Step 6 pending UI page, compiled JS build script, Dockerfile, compose, backup/restore. |
+| `v1` → `v2` route-parity checklist | `TESTED-OFFLINE` | Recorded in `docs/analysis/06-production-readiness-audit.md`. |
+| Real browser walkthrough (admin + `production_user`, light/dark) | **NOT RUN** | Pending local browser confirmation. |
 
 ---
 
